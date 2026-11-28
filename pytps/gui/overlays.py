@@ -288,7 +288,11 @@ class BeamOverlay:
             cov = np.zeros(len(Z), bool)
             side = u0
             for b in beams:
-                cov |= self._covered(b, self._sampled_cps(b), pts)
+                ck = ("line", b.name, b.kind, b.gantry, b.arc_stop, b.arc_dir, b.cp_spacing, b.collimator, b.couch, b.x1, b.x2,
+                      b.y1, b.y2, tuple(np.round(b.iso, 1)), b.orientation, len(b.cps), ax[2], round(c, 1), round(u0, 1), len(Z), Z[0])
+                if ck not in self._env:
+                    self._env[ck] = self._covered(b, self._sampled_cps(b), pts)
+                cov |= self._env[ck]
                 env = self.envelope(b, ax, c)
                 if not env.isEmpty():
                     r = env.boundingRect()
@@ -346,13 +350,15 @@ class BeamOverlay:
             col = QColor(*BEAM_COLORS[bi % len(BEAM_COLORS)])
             cur = b.name == st.cur_beam
             cps = b.control_points()
-            show = cps if b.kind != "ARC" else [cps[min(st.cp_index, len(cps) - 1)]] if cur else []
+            # every beam is drawn: static beams with all segments, arcs at the current control point (the divergent
+            # beam as in the 3D view, so the fields of all isocentres and their junction lines show side by side)
+            show = cps if b.kind != "ARC" else [cps[min(st.cp_index, len(cps) - 1)]]
             if b.kind == "ARC" and 2 in ax[:2]:   # coronal/sagittal: whole region covered during the rotation
                 env = self.envelope(b, ax, c)
-                if not env.isEmpty():
-                    fill = QColor(col); fill.setAlpha(34 if cur else 24)
-                    edge = QColor(col); edge.setAlpha(230 if cur else 170)
-                    p.setBrush(QBrush(fill)); p.setPen(QPen(edge, 2.0 if cur else 1.4, Qt.SolidLine))
+                if not env.isEmpty():         # light fill: what the arc covers during the whole rotation
+                    fill = QColor(col); fill.setAlpha(26 if cur else 16)
+                    edge = QColor(col); edge.setAlpha(120 if cur else 80)
+                    p.setBrush(QBrush(fill)); p.setPen(QPen(edge, 1.0, Qt.DotLine))
                     p.drawPath(tf.map(env)); p.setBrush(Qt.NoBrush)
                     r = tf.map(env).boundingRect()
                     p.setPen(edge); p.drawText(r.topLeft() + QPointF(4, 13), b.name)
@@ -371,9 +377,9 @@ class BeamOverlay:
                     q = np.array([[pt[ax[0]], pt[ax[1]]] for pt in pts])
                     cen = q.mean(0); order = np.argsort(np.arctan2(q[:, 1] - cen[1], q[:, 0] - cen[0]))
                     poly = QPolygonF([S(*q[i]) for i in order])
-                    fill = QColor(col); fill.setAlpha(38 if cur else 18)
-                    p.setBrush(QBrush(fill)); edge = QColor(col); edge.setAlpha(230 if cur else 140)
-                    p.setPen(QPen(edge, 2.0 if cur else 1.2)); p.drawPolygon(poly)
+                    fill = QColor(col); fill.setAlpha(38 if cur else 24)
+                    p.setBrush(QBrush(fill)); edge = QColor(col); edge.setAlpha(240 if cur else 210)
+                    p.setPen(QPen(edge, 2.2 if cur else 1.6)); p.drawPolygon(poly)
                     p.setBrush(Qt.NoBrush)
                 # central axis (dashed) when it lies close to this plane
                 src = b.iso + fr.source
