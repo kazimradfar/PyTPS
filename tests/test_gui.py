@@ -182,33 +182,3 @@ def test_rtdose_export_import_compare(tmp_path):
     assert rel < 0.02, rel
     w.close()
 
-
-def test_tbi_thesis_protocol_guide_keeps_other_plans():
-    import numpy as np
-    from PySide6.QtWidgets import QApplication
-    from pytps.gui.main_window import MainWindow
-    app = QApplication.instance() or QApplication([])
-    w = MainWindow(); w.resize(1600, 900); w.show()
-    w.show_guide()                                   # the quick exercise first: its plan must stay as it is
-    for k in range(3):
-        w.guide.run(k)
-    quick = w.state.plan
-    quick_beams = [(b.name, tuple(b.iso), b.y1, b.y2) for b in quick.beams]
-    quick_ptv = w.state.ss.get("PTV_TBI").mask.copy()
-    w.show_guide_protocol()
-    g = w.guide_protocol
-    for k in range(5):
-        g.run(k)
-        assert g.status[k].text().startswith("✔"), (k, g.status[k].text())
-    names = [p.name for p in w.state.plans]
-    assert "TBI thesis protocol" in names and quick in w.state.plans and len(names) >= 2
-    assert [(b.name, tuple(b.iso), b.y1, b.y2) for b in quick.beams] == quick_beams
-    assert (w.state.ss.get("PTV_TBI").mask == quick_ptv).all()     # the quick exercise's target is not changed
-    prot = w.state.plan
-    assert prot.name == "TBI thesis protocol" and len(prot.beams) == 6
-    assert len({(round(b.iso[0], 1), round(b.iso[1], 1)) for b in prot.beams}) == 1
-    assert {c.structure for c in prot.costs} >= {"PTV_Body", "PTV_A", "PTV_B", "PTV_C", "Lungs_opt", "BODY", "J_AB", "J_BC"}
-    # the Help menu has both exercises
-    texts = [a.text() for m in w.menuBar().actions() if m.menu() for a in m.menu().actions()]
-    assert any("VMAT-TBI (quick)" in t for t in texts) and any("VMAT-TBI thesis protocol" in t for t in texts)
-    w.close()

@@ -1,4 +1,4 @@
-"""Guided exercise: VMAT total body irradiation (TBI) following the planning steps of the thesis.
+"""Guided exercise: VMAT total body irradiation (TBI) on the 90 cm whole-body phantom.
 
 Each step explains what is done and why, how it is done in a clinical planning system, and offers
 "Show me" (PyTPS does the step) and "Check" (PyTPS checks what the student did)."""
@@ -12,7 +12,7 @@ from ..core.beams import Beam
 from ..core.optimise import Cost
 
 RX, FX = 12.0, 6
-THESIS_ISO = [("A", -155.0, -155.0, 175.0), ("B", -425.0, -135.0, 135.0), ("C", -720.0, -200.0, 180.0)]   # z, Y1, Y2 (mm)
+PHANTOM_ISO = [("A", -155.0, -155.0, 175.0), ("B", -425.0, -135.0, 135.0), ("C", -720.0, -200.0, 180.0)]   # z, Y1, Y2 (mm)
 
 
 def _body_z(st):
@@ -23,11 +23,11 @@ def _body_z(st):
 
 
 def iso_layout(st, overlap=20.0, flash=20.0, max_len=400.0):
-    """Isocentres along the body: thesis layout for the 90 cm phantom, otherwise equal fields with the overlap."""
+    """Isocentres along the body: a prepared layout for the 90 cm phantom, otherwise equal fields with the overlap."""
     z0, z1 = _body_z(st)
     L = z1 - z0
     if 870 <= L <= 930 and abs(z1) < 30:
-        return THESIS_ISO
+        return PHANTOM_ISO
     span = L + 2 * flash
     n = int(np.ceil((span - overlap) / (max_len - overlap)))
     seg = (span + overlap * (n - 1)) / n
@@ -49,7 +49,7 @@ def iso_groups(plan):
 STEPS = [
     ("1 · Patient and CT",
      "TBI is planned on a whole-body CT, head first supine. A body this long is often scanned in two parts (head-first and "
-     "feet-first); here the 90 cm phantom of the thesis is used.<br><i>Clinical system:</i> create the patient, import the CT, "
+     "feet-first); here the 90 cm whole-body phantom is used.<br><i>Clinical system:</i> create the patient, import the CT, "
      "check the patient position (HFS) and the image orientation."),
     ("2 · Contours",
      "Body outline (EXTERNAL), right and left lung, kidneys. Lungs = Lung_R ∪ Lung_L. "
@@ -57,16 +57,15 @@ STEPS = [
      "<i>Clinical system:</i> contouring workspace, Boolean and margin tools; give the PTV the type PTV."),
     ("3 · Isocentres and arcs",
      "One field of the linac is at most 40 cm long, so the body is split into several isocentres along the patient. "
-     "Neighbouring fields overlap by about 2 cm (thesis) so that the junctions are not cold; the first and last fields "
+     "Neighbouring fields overlap by about 2 cm so that the junctions are not cold; the first and last fields "
      "extend about 2 cm beyond the body. Each isocentre gets two full arcs (clockwise 181→179°, counter-clockwise 179→181°), "
      "6 MV, jaws X ±20 cm, MLC optimised.<br><i>Clinical system:</i> new VMAT plan, add isocentres (couch shifts between them), "
      "add two arcs per isocentre, set the Y jaws per isocentre. Drag the field edges or the isocentre in the slice views to adjust."),
     ("4 · Prescription",
      "12 Gy in 6 fractions (2 Gy twice daily) to PTV_TBI, normalised so that the mean PTV dose equals the prescription."),
     ("5 · IMRT constraints",
-     "Simplified cost functions: PTV target penalty 12 Gy, PTV quadratic overdose 13.2 Gy, lungs parallel 8 Gy with 55 % mean organ "
-     "damage (keeps the mean lung dose below about 10 Gy), lungs quadratic overdose 10 Gy, body maximum dose 14.4 Gy (120 %). "
-     "The starting values of the thesis (Table 3.4) are used in the thesis-protocol exercise."),
+     "Cost functions: PTV target penalty 12 Gy, PTV quadratic overdose 13.2 Gy, lungs parallel 8 Gy with 55 % mean organ "
+     "damage (keeps the mean lung dose below about 10 Gy), lungs quadratic overdose 10 Gy, body maximum dose 14.4 Gy (120 %)."),
     ("6 · Optimisation",
      "Stage 1 optimises the fluence of every arc sector; Stage 2 converts it into MLC apertures and optimises their weights. "
      "Whole-body plans take about two to three minutes here (much longer in a clinical system)."),
@@ -81,14 +80,13 @@ STEPS = [
 ]
 
 
-INTRO = ("<b>VMAT total body irradiation</b> (quick exercise): homogeneous dose to the whole body with a "
-         "lower lung dose, delivered with several isocentres and arcs. Do each step yourself and press <b>Check</b>, "
-         "or press <b>Show me</b> to let PyTPS do it. For the full planning protocol of the thesis use "
-         "<b>Help ▸ Guided exercise: VMAT-TBI thesis protocol</b>.")
+INTRO = ("<b>VMAT total body irradiation</b>: homogeneous dose to the whole body with a lower lung dose, delivered "
+         "with several isocentres and arcs. Do each step yourself and press <b>Check</b>, or press <b>Show me</b> to "
+         "let PyTPS do it.")
 
 
 class GuideDock(QDockWidget):
-    TITLE, NAME, INTRO, STEPS = "Guided exercise: VMAT-TBI (quick)", "guide", INTRO, STEPS
+    TITLE, NAME, INTRO, STEPS = "Guided exercise: VMAT-TBI", "guide", INTRO, STEPS
 
     def __init__(self, window):
         super().__init__(self.TITLE, window)
@@ -244,8 +242,8 @@ class GuideDock(QDockWidget):
             d, l = dvh(p, st.engine, "PTV_TBI"), dvh(p, st.engine, "Lungs")
             v90, d2, lm = d["V"](0.9 * RX), d["D"](2), l["mean"] if l else float("nan")
             ok = v90 >= 95 and d2 <= 1.1 * RX and lm <= 10
-            self._say(k, ok, f"PTV V90% {v90:.1f} % (thesis literature 98.8 %), D2% {d2:.2f} Gy, mean lung dose {lm:.2f} Gy "
-                             f"(literature 8.8 Gy). " + ("All goals met." if ok else "Adjust the cost functions or the overlaps and optimise again."))
+            self._say(k, ok, f"PTV V90% {v90:.1f} %, D2% {d2:.2f} Gy, mean lung dose {lm:.2f} Gy. "
+                             + ("All goals met." if ok else "Adjust the cost functions or the overlaps and optimise again."))
         elif k == 7:
             ok = len(st.plans) >= 2 and st.compare is not None
             self._say(k, ok, "Plans compared." if ok else "Make a copy, shift an isocentre, recalculate and choose Compare with.")

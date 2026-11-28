@@ -201,7 +201,7 @@ def breast_left(sp=(2.5, 2.5, 3.0)):
 
 
 def rando_tbi(sp=(4.0, 4.0, 5.0)):
-    """Whole-body phantom of 90 cm (head to upper thigh), similar to the Rando phantom of the thesis."""
+    """Whole-body phantom of 90 cm (head to upper thigh), similar to an anthropomorphic (Rando-type) phantom."""
     zp = np.array([0, 3, 11, 19, 22, 24, 27, 30, 40, 52, 56, 66, 72, 82, 90]) * 10.0
     ax = np.array([2, 6.5, 7.8, 6.8, 5.6, 5.5, 8.5, 15.0, 16.0, 15.5, 14.5, 14.8, 16.2, 16.6, 16.0]) * 10.0
     by = np.array([2, 7.5, 9.5, 8.5, 5.8, 5.6, 7.0, 9.5, 10.8, 11.0, 10.4, 10.6, 10.8, 11.0, 10.5]) * 10.0
