@@ -107,7 +107,7 @@ The program has two layers. `pytps/core/` is the physics and data (no windows); 
 | IMRT Constraints and Optimisation tabs | `pytps/gui/optim_panels.py` | `ConstraintsPanel`, `OptimisationPanel` |
 | statistics, goals, point doses, PDF report, DVH and profile plots | `pytps/gui/evaluation.py` | `EvaluationPanel` (`COLS`, `rows`), `draw_dvh`, `ProfileWidget`, `write_report` |
 | DICOM import/export | `pytps/core/dicomio.py` | `load_ct`, `load_rtstruct`, `save_rtplan`, `load_rtplan`, `save_rtdose`, … |
-| guided exercise VMAT-TBI | `pytps/gui/guide.py` | `STEPS`, `THESIS_ISO`, the `step…` and `check…` functions |
+| guided exercise VMAT-TBI | `pytps/gui/guide.py` | `STEPS`, `PHANTOM_ISO`, `run` and `check` |
 | user manual (text and viewer) | `docs/USER_MANUAL.md`, `pytps/gui/manual.py` | |
 | command-line options | `pytps/__main__.py` | `ap.add_argument` |
 | tests | `tests/test_core.py`, `test_dose.py`, `test_dicom.py`, `test_gui.py` | |
@@ -277,9 +277,33 @@ label in the goal table (`txt = {…}`).
 ### 6.8 Change the guided exercise
 
 `pytps/gui/guide.py`: `STEPS` holds the title and text of each step (HTML) and the functions behind **Show me** and
-**Check**. The isocentres of the TBI plan are in `THESIS_ISO`; the prescription, cost functions and goals are written in
-the step functions. A new exercise can be made by copying `guide.py` to a new file, changing it, and adding a menu
-item that opens it (see `show_guide` in `main_window.py`).
+**Check**. The isocentres of the TBI plan are in `PHANTOM_ISO`; the prescription, cost functions and goals are written in
+the step functions. A new exercise is best written as an add-on (section 6.10).
+
+### 6.10 Write an add-on (an exercise or tool kept outside PyTPS)
+
+An add-on is a folder with a file `pytps_addon.py`; PyTPS calls its `register(window)` at start (section 3.6 of the
+manual says how users load it). The folder is on the Python path, so the add-on can have its own modules. Use it for
+course- or project-specific exercises, so PyTPS itself stays general and later updates of PyTPS reach the add-on too.
+
+```python
+# pytps_addon.py
+TITLE = "My course exercises"
+
+def register(window):
+    from my_exercise import MyGuideDock            # a module in the same folder
+    def show():
+        if getattr(window, "my_guide", None) is None:
+            from PySide6.QtCore import Qt
+            window.my_guide = MyGuideDock(window)
+            window.addDockWidget(Qt.RightDockWidgetArea, window.my_guide)
+        window.my_guide.show(); window.my_guide.raise_()
+    window.menu("Help").addAction(window._act("Guided exercise: my course", show))
+```
+
+A guided exercise is easiest made by subclassing `GuideDock` from `pytps/gui/guide.py`: set `TITLE`, `NAME`, `INTRO`
+and `STEPS`, and write `run(k)` (Show me) and `check(k)`. Only use modules that come with PyTPS (numpy, scipy,
+PySide6, pydicom, scikit-image), then the add-on also works with the installed Windows program.
 
 ### 6.9 Change the dose engine
 

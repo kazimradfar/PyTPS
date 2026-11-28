@@ -258,7 +258,7 @@ def test_all_tbi_arcs_and_junctions_visible():
         j = ov.junction_data(ax, c)
         assert len(j) == 2, (name, j)
         for lo, hi, overlap, side, na, nb in j:
-            assert 5 < overlap < 60, (name, overlap)      # the thesis layout overlaps the fields by about 2 cm
+            assert 5 < overlap < 60, (name, overlap)      # the prepared layout overlaps the fields by about 2 cm
     # pulling isocentre B away makes a gap, which is reported as a negative overlap
     b_iso = sorted({tuple(b.iso) for b in arcs}, key=lambda t: t[2])[1]
     for b in arcs:
