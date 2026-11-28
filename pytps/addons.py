@@ -2,11 +2,10 @@
 
 An add-on is a folder that contains a file ``pytps_addon.py`` with a function ``register(window)``. The folder is
 put on the Python path, so the add-on can import its own modules, and ``register`` receives the main window
-(menus, panels and the state: ``window.state``). Add-ons are loaded from
+(menus, panels and the state: ``window.state``). There is no menu for add-ons in the program; they are loaded from
 
 * the command line: ``--addon FOLDER`` (may be repeated),
 * the environment variable ``PYTPS_ADDONS`` (folders separated by ``;`` on Windows, ``:`` elsewhere),
-* Tools ▸ Add-ons… in the program (remembered for the next start).
 """
 from __future__ import annotations
 
@@ -17,23 +16,6 @@ import sys
 import traceback
 
 ENTRY = "pytps_addon.py"
-SETTINGS_KEY = "addons"
-
-
-def _settings():
-    from PySide6.QtCore import QSettings
-    return QSettings("PyTPS", "PyTPS")
-
-
-def remembered():
-    v = _settings().value(SETTINGS_KEY, [])
-    if isinstance(v, str):
-        v = [v] if v else []
-    return [p for p in (v or []) if p]
-
-
-def remember(paths):
-    _settings().setValue(SETTINGS_KEY, list(dict.fromkeys(paths)))
 
 
 def from_environment():
