@@ -46,7 +46,7 @@ def main(argv=None):
     w = MainWindow()
     _install_error_log(w)
     from . import addons
-    addons.load_all(w, list(dict.fromkeys(addons.remembered() + addons.from_environment() + a.addon)))
+    addons.load_all(w, list(dict.fromkeys(addons.from_environment() + a.addon)))
     W, H = (int(v) for v in a.size.lower().split("x"))
     w.resize(W, H)
     w.show()

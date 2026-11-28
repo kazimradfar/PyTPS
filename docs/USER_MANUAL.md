@@ -136,14 +136,6 @@ Example: `python run_pytps.py --phantom "Pelvis (prostate)" --demo-plan 0,52,104
 target dose is within 5 % of the prescription. The exit code is 0 when the test passed. The Windows release is
 tested this way before it is published.
 
-### 3.6 Add-ons
-
-An add-on adds exercises or tools to PyTPS without changing the program, for example the planning protocol of a
-course or of a research project. It is a folder with a file `pytps_addon.py`. Load it with **Tools ▸ Add-ons… ▸ Load
-folder…** (it is then loaded at every start), with the start option `--addon FOLDER`, or with the environment
-variable `PYTPS_ADDONS`. Add-ons work with the installed program and when running from source. How to write one:
-`docs/EDITING_GUIDE.md`, section 6.10.
-
 ## 4. The main window
 
 ![Main window with a four-field plan on the thorax phantom](images/main_window.png)
@@ -170,7 +162,7 @@ and the other views follow.
 - **Planning**: add beam (Ctrl + B), add arc, add opposed beam, isocentre to target centre, prescription,
   IMRT constraints, calculate dose (F5), optimise (F6), dose display, show beams in the slices.
 - **Plans**: new, copy, rename, delete, plan sum, export/import RT Plan and RT Dose, PDF plan report.
-- **Tools**: measure distance, beam data and model, add-ons (section 3.6).
+- **Tools**: measure distance, beam data and model.
 - **Help**: user manual (Shift + F1), guided exercise VMAT-TBI (F1), about PyTPS.
 
 ## 5. Viewing images

@@ -45,8 +45,6 @@ Developed by **Kazim Radfar**, PhD student in Medical Physics.
   statistics side by side), dose-difference display.
 - **Evaluation**: DVH, dose statistics per structure (min, mean, max, D98, D95, D50, D2, V95%), clinical goals with
   pass/fail, point doses, beam MU and SSD, dose profile along a line, PDF plan report.
-- **Add-ons**: extra exercises or tools for a course or project can be loaded from a folder (Tools ▸ Add-ons),
-  without changing PyTPS.
 - **Export**: main view or whole window as image, DVH and dose profile as high-resolution images (white background,
   for reports) and as CSV data, dose statistics as CSV.
 - **DICOM RT**: export and import of RT Plan (jaws, MLC control points, MU, wedges) and RT Dose; an imported

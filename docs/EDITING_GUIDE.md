@@ -282,8 +282,8 @@ the step functions. A new exercise is best written as an add-on (section 6.10).
 
 ### 6.10 Write an add-on (an exercise or tool kept outside PyTPS)
 
-An add-on is a folder with a file `pytps_addon.py`; PyTPS calls its `register(window)` at start (section 3.6 of the
-manual says how users load it). The folder is on the Python path, so the add-on can have its own modules. Use it for
+An add-on is a folder with a file `pytps_addon.py`; PyTPS calls its `register(window)` at start. It is loaded with the
+start option `--addon FOLDER` or the environment variable `PYTPS_ADDONS` (there is no menu item for it). The folder is on the Python path, so the add-on can have its own modules. Use it for
 course- or project-specific exercises, so PyTPS itself stays general and later updates of PyTPS reach the add-on too.
 
 ```python

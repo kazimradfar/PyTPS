@@ -277,8 +277,6 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&Tools")
         m.addAction(self._act("Measure distance", lambda: self.set_tool("ruler"), icons.ruler()))
         m.addAction(self._act("Beam data and model…", self.beam_data))
-        m.addSeparator()
-        m.addAction(self._act("Add-ons…", self.addons_dialog))
         m = mb.addMenu("&Help")
         m.addAction(self._act("User manual", self.show_manual, shortcut="Shift+F1"))
         m.addAction(self._act("Guided exercise: VMAT-TBI", self.show_guide, shortcut="F1"))
@@ -345,28 +343,6 @@ class MainWindow(QMainWindow):
             if a.menu() is not None and a.text().replace("&", "") == title:
                 return a.menu()
         return self.menuBar().addMenu(title)
-
-    def addons_dialog(self):
-        """Tools ▸ Add-ons: load an add-on folder now and at every start, or forget the remembered ones."""
-        from .. import addons
-        loaded = getattr(self, "addons", {})
-        text = ("Loaded add-ons:\n" + "\n".join(f"• {t}  ({f})" for f, t in loaded.items())) if loaded else "No add-on is loaded."
-        box = QMessageBox(self); box.setWindowTitle("Add-ons")
-        box.setText(text + "\n\nAn add-on is a folder with a file pytps_addon.py (extra exercises or tools).")
-        b_load = box.addButton("Load folder…", QMessageBox.AcceptRole)
-        b_forget = box.addButton("Forget remembered add-ons", QMessageBox.DestructiveRole)
-        box.addButton(QMessageBox.Close)
-        box.exec()
-        if box.clickedButton() is b_load:
-            folder = QFileDialog.getExistingDirectory(self, "Add-on folder")
-            if folder:
-                ok, msg = addons.load(self, folder)
-                if ok:
-                    addons.remember(addons.remembered() + [folder])
-                QMessageBox.information(self, "Add-ons", msg.splitlines()[0]) if ok else QMessageBox.warning(self, "Add-ons", msg)
-        elif box.clickedButton() is b_forget:
-            addons.remember([])
-            self._message("Remembered add-ons forgotten (loaded add-ons stay until PyTPS is closed).")
 
     def set_tool(self, k):
         self.state.set_tool(k)
