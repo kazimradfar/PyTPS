@@ -1,6 +1,6 @@
 # PyTPS User Manual
 
-**PyTPS 0.2.2 · educational radiotherapy treatment planning system**
+**PyTPS 0.2.3 · educational radiotherapy treatment planning system**
 
 Developed by **Kazim Radfar**, PhD student in Medical Physics.
 Open source under the MIT licence. Source code: https://github.com/kazimradfar/PyTPS
@@ -707,7 +707,7 @@ PyTPS was developed by **Kazim Radfar**, PhD student in Medical Physics, for the
 It is released under the MIT licence (see the file `LICENSE`): you may use, copy, modify and share it, also in
 courses, as long as the copyright notice is kept. There is no warranty of any kind.
 
-Please cite it as: *Radfar K. PyTPS: an educational radiotherapy treatment planning system (version 0.2.2).
+Please cite it as: *Radfar K. PyTPS: an educational radiotherapy treatment planning system (version 0.2.3).
 https://github.com/kazimradfar/PyTPS*
 
 Bug reports and suggestions are welcome as GitHub issues in the repository. How to change the program yourself is

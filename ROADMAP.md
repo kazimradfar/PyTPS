@@ -25,7 +25,7 @@ Colour bar / isodose legend in the slice views; BEV, 3D and room view as the sin
 main view, DVH and dose profile as images and CSV; user manual (docs/USER_MANUAL.md, Help ▸ User manual);
 author in Help ▸ About.
 
-## 0.2.3 (in progress)
+## 0.2.3 (done)
 Mouse: resize and move every field on its own, rotate gantry, collimator and couch with handles in the three views;
 all fields and their junctions (overlap or gap) shown in the coronal and sagittal views; planning tabs scroll on small
 screens; add-ons (Tools ▸ Add-ons) for course- or project-specific exercises.
