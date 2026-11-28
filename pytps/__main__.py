@@ -19,6 +19,8 @@ def main(argv=None):
     ap.add_argument("--arc", action="store_true", help="with --demo-plan: use one arc instead of static fields")
     ap.add_argument("--guide-tbi", action="store_true", help="open the VMAT-TBI guided exercise and do all steps (demo)")
     ap.add_argument("--guide-steps", type=int, default=7, help="with --guide-tbi: number of steps to do (3 = up to the arcs)")
+    ap.add_argument("--guide-protocol", action="store_true",
+                    help="open the VMAT-TBI thesis-protocol exercise and do its steps (with --guide-steps); prints each result")
     ap.add_argument("--beam-tab", default="", help="BEV, 3D or Room")
     ap.add_argument("--main-view", default="", help="main view: Transverse, Coronal, Sagittal, BEV, 3D or Room")
     ap.add_argument("--export", default="", help="with --demo-plan: write DVH/profile images and CSV files with this prefix (for tests)")
@@ -67,6 +69,12 @@ def main(argv=None):
         else:
             w.rx_panel.refresh(); w.rx_panel.calculate()
         w.set_dose_mode(a.dose_mode)
+    if a.guide_protocol:
+        w.show_guide_protocol()
+        g = w.guide_protocol
+        for k in range(max(0, min(a.guide_steps, len(g.STEPS)))):
+            g.run(k)
+            print(f"step {k + 1}: {g.status[k].text()}", flush=True)
     if a.guide_tbi:
         w.show_guide()
         for k in range(max(0, min(a.guide_steps, 8))):

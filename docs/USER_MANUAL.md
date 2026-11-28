@@ -27,7 +27,7 @@ Open source under the MIT licence. Source code: https://github.com/kazimradfar/P
 14. Plans
 15. Export, reports and DICOM RT
 16. Beam data and the dose model
-17. Guided exercise: VMAT-TBI
+17. Guided exercises: VMAT-TBI
 18. Worked examples
 19. Keyboard and mouse reference
 20. Coordinate systems and conventions
@@ -163,7 +163,7 @@ and the other views follow.
   IMRT constraints, calculate dose (F5), optimise (F6), dose display, show beams in the slices.
 - **Plans**: new, copy, rename, delete, plan sum, export/import RT Plan and RT Dose, PDF plan report.
 - **Tools**: measure distance, beam data and model.
-- **Help**: user manual (Shift + F1), guided exercise VMAT-TBI (F1), about PyTPS.
+- **Help**: user manual (Shift + F1), guided exercises VMAT-TBI quick (F1) and thesis protocol (Ctrl + F1), about PyTPS.
 
 ## 5. Viewing images
 
@@ -557,30 +557,68 @@ For each beam or control point:
 Heterogeneities change only the radiological depth, not the lateral scatter. Therefore the dose in and behind lung
 is less accurate than with convolution/superposition or Monte Carlo algorithms used in clinical systems.
 
-## 17. Guided exercise: VMAT-TBI
+## 17. Guided exercises: VMAT-TBI
 
-**Help ▸ Guided exercise: VMAT-TBI** (F1) opens a panel on the right. It follows the planning steps of the thesis on
-whole-body VMAT for total body irradiation. Each step explains what to do and how it is done in a clinical system;
-**Show me** does the step, **Check** checks what you did yourself.
+There are two exercises in the Help menu. Each opens a panel on the right; every step explains what to do and how it
+is done in a clinical system. **Show me** does the step, **Check** checks what you did yourself.
+
+| | 17.1 Quick exercise | 17.2 Thesis protocol |
+|---|---|---|
+| Menu | Help ▸ Guided exercise: VMAT-TBI (quick), F1 | Help ▸ Guided exercise: VMAT-TBI thesis protocol, Ctrl + F1 |
+| Based on | the main points of the thesis proposal, with simplified values | the proposal and Chapter 3 of the thesis draft, step by step |
+| Plan | the current plan | a new plan **TBI thesis protocol**; other plans are kept |
+| Time | about 3 minutes | about 6–8 minutes |
+
+### 17.1 Quick exercise
 
 ![VMAT-TBI guided exercise](images/tbi_guide.png)
 
 1. **Patient and CT**: the 90 cm whole-body phantom, head first supine.
 2. **Contours**: Lungs = Lung_R ∪ Lung_L; PTV_TBI = BODY contracted by 3 mm minus the lungs contracted by 2 mm.
-3. **Isocentres and arcs**: three isocentres (A head–thorax, B abdomen, C pelvis–thighs), fields overlapping by about
-   2 cm and extending 2 cm beyond the body; two full arcs per isocentre, 6 MV, X jaws ±20 cm, MLC optimised.
-   The check reports each overlap and any gap, and the coronal and sagittal views label each junction (overlap or
-   gap in cm) while you move the fields.
+3. **Isocentres and arcs**: three isocentres, fields overlapping by 2 cm and extending 2 cm beyond the body; two full
+   arcs per isocentre, 6 MV, X jaws ±20 cm, MLC optimised. The isocentre positions and field lengths are chosen for
+   this phantom (not taken from the thesis).
 4. **Prescription**: 12 Gy in 6 fractions, normalised to the mean PTV dose, 8 mm dose grid.
-5. **IMRT constraints**: PTV target penalty 12 Gy, PTV quadratic overdose 13.2 Gy, lungs parallel 8 Gy with 55 %
-   mean organ damage, lungs quadratic overdose 10 Gy, body maximum 14.4 Gy.
+5. **IMRT constraints** (simplified): PTV target penalty 12 Gy, PTV quadratic overdose 13.2 Gy, lungs parallel 8 Gy with
+   55 % mean organ damage, lungs quadratic overdose 10 Gy, body maximum 14.4 Gy.
 6. **Optimisation**: about two to three minutes.
 7. **Evaluation**: PTV V90 % ≥ 95 %, D2 % ≤ 13.2 Gy, mean lung dose ≤ 10 Gy, body D0.1 % ≤ 14.4 Gy; look at the dose
-   profile along the body at each junction.
+   profile along the body at each junction. (Result: V90 % about 94.7 %, just below the goal.)
 8. **Robustness**: copy the plan, shift isocentre B by 5 mm in the coronal view, recalculate (F5) and compare.
 
-Questions for the student: How does a wider overlap change the sensitivity of the junction to a set-up error?
-Which cost function controls the mean lung dose, and what does it cost in PTV coverage?
+### 17.2 Thesis protocol
+
+The requirements and their sources (proposal; thesis draft sections 3.3–3.5, Tables 3.3–3.5); values marked [TBC] are
+still to be confirmed in the thesis:
+
+| Step | Requirement | In PyTPS |
+|---|---|---|
+| Phantom, CT (3.3) | supine, head first, whole-body CT | 90 cm phantom, HFS |
+| Structures (3.4, Table 3.3) | PTV = body − 3 mm excluding the lungs; lungs for optimisation − 2 mm; one PTV sub-volume per isocentre; junction control structures | PTV_Body; Lungs_opt (− 4 mm on this phantom: its pixels are 4 mm, so 2 mm would remove nothing); PTV_A, PTV_B, PTV_C (equal thirds); J_AB, J_BC (2 cm bands) |
+| Beams (3.5.1) | 3 isocentres, same lateral and vertical position, each at the centre of its sub-volume; 2 full arcs (CW, CCW); jaws cover the sub-volume and the overlap; junctions up to 2.0 cm; field ≤ 40 cm | isocentres at z −15.2, −45.0, −74.8 cm; arcs 181→179° and 179→181°; overlaps 2.0 cm; fields 32.8, 31.8, 32.8 cm (the end fields 2 cm beyond the head and the feet) |
+| Prescription (3.5.2) | 12 Gy in 6 × 2 Gy, 6 MV; mean dose rate 250 MU/min | 12 Gy / 6 fx, normalised to the mean PTV dose (method [TBC] in the thesis), 250 MU/min |
+| Cost functions (Table 3.4) | PTV target penalty 12 Gy (95 %), PTV quadratic overdose 13.2 Gy, sub-PTVs target penalty 12 Gy, lungs parallel 8 Gy / 25 % [TBC], lungs quadratic overdose 10 Gy, body maximum 13.5 Gy [TBC], junctions quadratic overdose 12.6 Gy [TBC] | same types and doses; refined: lungs parallel 70 %, weights PTV 2, sub-volumes 1, PTV overdose 4, lungs 1, body maximum 3, junctions 4 |
+| Optimisation (3.5.3) | all arcs together, two-stage | Stage 1 80 iterations, Stage 2 20 iterations, 8 apertures per 8° sector |
+| Calculation (Table 3.6) | Monte Carlo, 0.3 cm grid [TBC] | pencil beam, 8 mm grid (teaching engine) |
+
+Result in PyTPS against the objectives of Table 3.5:
+
+| Objective | Result | |
+|---|---|---|
+| PTV V90 % (≥ 10.8 Gy) ≥ 95 % | 95.3 % | met |
+| Mean lung dose ≤ 10 Gy | 9.9 Gy | met |
+| Dose along the body within ±10 % | 96 % of the midline points | almost: lowest point 9.5 Gy |
+| D2 % < 110 % (example, [TBC]) | 13.16 Gy = 109.7 % | met |
+| D98 % > 90 % (example, [TBC]) | 10.45 Gy = 87 % | not met |
+| Junction hot spots ≤ 110–115 % ([TBC]) | J_AB 117 %, J_BC 104 % | head–thorax junction not met |
+
+What the refinement shows: with the starting value of the thesis for the lungs (25 % mean organ damage) the lungs were
+spared far below their limit (mean 7 Gy) and only 89 % of the PTV received 90 % of the dose; three apertures per 15°
+sector lost about 4 % of coverage. The results are those of the teaching engine on a generic phantom: the Monaco plan
+of the thesis will differ.
+
+Questions for the student: Which change brings the head–thorax junction below 115 % without losing coverage? What
+happens to the lung dose and the coverage with the starting values of Table 3.4?
 
 ## 18. Worked examples
 
@@ -621,7 +659,7 @@ Which cost function controls the mean lung dose, and what does it cost in PTV co
 | Alt + 1 … Alt + 6 | main view: transverse, coronal, sagittal, BEV, 3D, room |
 | F5 | calculate dose |
 | F6 | optimise (Stage 1 + 2) |
-| F1 / Shift + F1 | guided exercise / user manual |
+| F1 / Ctrl + F1 / Shift + F1 | quick VMAT-TBI exercise / thesis-protocol exercise / user manual |
 | ↑ ↓, Page Up / Down | change slice |
 
 | Mouse | Action |

@@ -279,7 +279,8 @@ class MainWindow(QMainWindow):
         m.addAction(self._act("Beam data and model…", self.beam_data))
         m = mb.addMenu("&Help")
         m.addAction(self._act("User manual", self.show_manual, shortcut="Shift+F1"))
-        m.addAction(self._act("Guided exercise: VMAT-TBI (thesis)", self.show_guide, shortcut="F1"))
+        m.addAction(self._act("Guided exercise: VMAT-TBI (quick)", self.show_guide, shortcut="F1"))
+        m.addAction(self._act("Guided exercise: VMAT-TBI thesis protocol", self.show_guide_protocol, shortcut="Ctrl+F1"))
         m.addSeparator()
         m.addAction(self._act("About PyTPS", self.about))
 
@@ -336,6 +337,15 @@ class MainWindow(QMainWindow):
             self.guide = GuideDock(self)
             self.addDockWidget(Qt.RightDockWidgetArea, self.guide)
         self.guide.show(); self.guide.raise_()
+
+    def show_guide_protocol(self):
+        if getattr(self, "guide_protocol", None) is None:
+            from .guide_protocol import ProtocolGuideDock
+            self.guide_protocol = ProtocolGuideDock(self)
+            self.addDockWidget(Qt.RightDockWidgetArea, self.guide_protocol)
+            if getattr(self, "guide", None) is not None:
+                self.tabifyDockWidget(self.guide, self.guide_protocol)
+        self.guide_protocol.show(); self.guide_protocol.raise_()
 
     def set_tool(self, k):
         self.state.set_tool(k)

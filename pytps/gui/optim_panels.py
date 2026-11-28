@@ -149,7 +149,7 @@ class OptimisationPanel(QWidget):
         self.maxseg = QSpinBox(); self.maxseg.setRange(1, 60); self.maxseg.setValue(12)
         self.minarea = QDoubleSpinBox(); self.minarea.setRange(0.5, 50); self.minarea.setValue(4); self.minarea.setSuffix(" cm²")
         self.minmu = QDoubleSpinBox(); self.minmu.setRange(0, 20); self.minmu.setValue(2); self.minmu.setSuffix(" MU")
-        self.aps = QSpinBox(); self.aps.setRange(1, 6); self.aps.setValue(3)
+        self.aps = QSpinBox(); self.aps.setRange(1, 10); self.aps.setValue(3)
         self.arcsp = QDoubleSpinBox(); self.arcsp.setRange(2, 30); self.arcsp.setValue(8); self.arcsp.setSuffix(" °")
         self.rate = QDoubleSpinBox(); self.rate.setRange(100, 2400); self.rate.setValue(600); self.rate.setSuffix(" MU/min")
         self.layer = QCheckBox("Layering (overlaps belong to the structure higher in the list)")
