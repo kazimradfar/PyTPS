@@ -64,8 +64,9 @@ STEPS = [
     ("4 · Prescription",
      "12 Gy in 6 fractions (2 Gy twice daily) to PTV_TBI, normalised so that the mean PTV dose equals the prescription."),
     ("5 · IMRT constraints",
-     "Thesis cost functions: PTV target penalty 12 Gy, PTV quadratic overdose 13.2 Gy, lungs parallel 8 Gy with 55 % mean organ "
-     "damage (keeps the mean lung dose below about 10 Gy), lungs quadratic overdose 10 Gy, body maximum dose 14.4 Gy (120 %)."),
+     "Simplified cost functions: PTV target penalty 12 Gy, PTV quadratic overdose 13.2 Gy, lungs parallel 8 Gy with 55 % mean organ "
+     "damage (keeps the mean lung dose below about 10 Gy), lungs quadratic overdose 10 Gy, body maximum dose 14.4 Gy (120 %). "
+     "The starting values of the thesis (Table 3.4) are used in the thesis-protocol exercise."),
     ("6 · Optimisation",
      "Stage 1 optimises the fluence of every arc sector; Stage 2 converts it into MLC apertures and optimises their weights. "
      "Whole-body plans take about two to three minutes here (much longer in a clinical system)."),
@@ -80,19 +81,25 @@ STEPS = [
 ]
 
 
+INTRO = ("<b>VMAT total body irradiation</b> (quick exercise): homogeneous dose to the whole body with a "
+         "lower lung dose, delivered with several isocentres and arcs. Do each step yourself and press <b>Check</b>, "
+         "or press <b>Show me</b> to let PyTPS do it. For the full planning protocol of the thesis use "
+         "<b>Help ▸ Guided exercise: VMAT-TBI thesis protocol</b>.")
+
+
 class GuideDock(QDockWidget):
+    TITLE, NAME, INTRO, STEPS = "Guided exercise: VMAT-TBI (quick)", "guide", INTRO, STEPS
+
     def __init__(self, window):
-        super().__init__("Guided exercise: VMAT-TBI", window)
+        super().__init__(self.TITLE, window)
         self.w = window
         self.st = window.state
-        self.setObjectName("guide")
+        self.setObjectName(self.NAME)
         inner = QWidget(); lay = QVBoxLayout(inner)
-        intro = QLabel("<b>VMAT total body irradiation</b> (aims of the thesis): homogeneous dose to the whole body with a "
-                       "lower lung dose, delivered with several isocentres and arcs. Do each step yourself and press <b>Check</b>, "
-                       "or press <b>Show me</b> to let PyTPS do it.")
+        intro = QLabel(self.INTRO); intro.setTextFormat(Qt.RichText)
         intro.setWordWrap(True); lay.addWidget(intro)
         self.status = []
-        for k, (title, text) in enumerate(STEPS):
+        for k, (title, text) in enumerate(self.STEPS):
             g = QGroupBox(title); gl = QVBoxLayout(g)
             lab = QLabel(text); lab.setWordWrap(True); lab.setTextFormat(Qt.RichText); gl.addWidget(lab)
             row = QHBoxLayout()
