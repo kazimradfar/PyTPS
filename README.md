@@ -12,6 +12,10 @@ Developed by **Kazim Radfar**, PhD student in Medical Physics.
 
 > **Not for clinical use.** PyTPS is not a medical device, is not commissioned for any treatment machine
 > and must not be used to plan, check or deliver patient treatments. The beam data are generic teaching values.
+>
+> **What it teaches.** PyTPS teaches the planning workflow and the effect of planning choices (beam angles,
+> weights, wedges, margins, optimisation). Its dose values are approximate: the dose model is a simple pencil beam
+> with generic beam data, least accurate in and near the lungs (user manual, section 16.2).
 
 ## Features (version 0.2.4)
 
