@@ -50,8 +50,10 @@ def test_constraints_dvh_reader_and_beam_tick(tmp_path):
     # DVH: read V at 20 Gy, volume in % and in cc
     dv = w.dvh
     assert dv.has_data() and dv.read_value() is None
+    dv.read_dose.setValue(25); app.processEvents()             # changing the dose switches the reading on
+    assert dv.read_on.isChecked() and dv.read_value() == 25
     dv.read_dose.setValue(20); app.processEvents()
-    assert dv.read_on.isChecked() and dv.read_value() == 20
+    assert dv.read_value() == 20
     dv.resize(900, 300); dv.repaint(); app.processEvents()
     assert dv._geo is not None
     dv.vol_unit.setCurrentIndex(1); dv.repaint(); app.processEvents()
