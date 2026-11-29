@@ -277,6 +277,9 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&Tools")
         m.addAction(self._act("Measure distance", lambda: self.set_tool("ruler"), icons.ruler()))
         m.addAction(self._act("Beam data and model…", self.beam_data))
+        self.a_constraints = self._act("C&onstraints", self.show_constraints,
+                                       tip="Dose constraints for organs at risk (QUANTEC and common practice)")
+        mb.addAction(self.a_constraints)              # opens directly from the menu bar, next to Help
         m = mb.addMenu("&Help")
         m.addAction(self._act("User manual", self.show_manual, shortcut="Shift+F1"))
         m.addAction(self._act("Guided exercise: VMAT-TBI", self.show_guide, shortcut="F1"))
@@ -330,6 +333,15 @@ class MainWindow(QMainWindow):
         tb.addAction(self._act("Screenshot", self.save_screenshot, icons.camera(), tip="Save the window as PNG"))
 
     # ------------------------------------------------------------------ actions
+    def show_constraints(self):
+        """Reference table of dose constraints; selected rows can become clinical goals."""
+        from .constraints import ConstraintsDialog
+        if getattr(self, "_constraints", None) is None:
+            self._constraints = ConstraintsDialog(self)
+        self._constraints.fill()
+        self._constraints.show(); self._constraints.raise_(); self._constraints.activateWindow()
+        return self._constraints
+
     def show_guide(self):
         if getattr(self, "guide", None) is None:
             from .guide import GuideDock

@@ -274,6 +274,20 @@ in the same position. Example D1cc needs the volume: `d["D"](100 * 1.0 / d["cc"]
 `pytps/gui/evaluation.py`: the list in `add_goal` (`["Dmean", "Dmax", …]`), the calculation in `goal_value` and the
 label in the goal table (`txt = {…}`).
 
+### 6.11 Change or add a dose constraint (menu bar ▸ Constraints)
+
+The table is the list `CONSTRAINTS` in `pytps/gui/constraints.py`, one line per constraint:
+
+```python
+("Thorax", "Heart", ["heart"], "Dmean", 0, "<=", 26, "pericarditis < 15 %", QUANTEC),
+```
+
+site, organ (as shown), structure names it matches (lower case, without spaces or `_`; side suffixes such as `_L`,
+` R` are matched automatically), metric (`Dmax`, `Dmean`, `V` = volume % above x Gy, `D` = dose to x % of the
+volume, `info` = shown only), x, `<=` or `>=`, limit (Gy, or % for `V`), clinical endpoint, source. Change a number or
+add a line, start PyTPS and open Constraints; `tests/test_constraints_dvh.py` checks that every line is valid.
+Give a source you are sure of.
+
 ### 6.8 Change the guided exercise
 
 `pytps/gui/guide.py`: `STEPS` holds the title and text of each step (HTML) and the functions behind **Show me** and

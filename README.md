@@ -43,8 +43,10 @@ Developed by **Kazim Radfar**, PhD student in Medical Physics.
   MU and delivery-time estimate, cost history. Beams that are not optimised count as a bias dose.
 - **Plans**: several plans per patient (new, copy, rename, delete), plan sum, comparison (dashed DVH and
   statistics side by side), dose-difference display.
-- **Evaluation**: DVH, dose statistics per structure (min, mean, max, D98, D95, D50, D2, V95%), clinical goals with
+- **Evaluation**: DVH (read V at any dose, e.g. V20, for every structure; volume in % or cc), dose statistics per structure (min, mean, max, D98, D95, D50, D2, V95%), clinical goals with
   pass/fail, point doses, beam MU and SSD, dose profile along a line, PDF plan report.
+- **Constraints** (menu bar): organ-at-risk dose constraints (QUANTEC and common practice), added as clinical goals
+  with one click.
 - **Export**: main view or whole window as image, DVH and dose profile as high-resolution images (white background,
   for reports) and as CSV data, dose statistics as CSV.
 - **DICOM RT**: export and import of RT Plan (jaws, MLC control points, MU, wedges) and RT Dose; an imported
