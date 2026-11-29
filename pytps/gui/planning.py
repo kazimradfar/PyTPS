@@ -192,6 +192,11 @@ class BeamsPanel(QWidget):
                     if name == "MU" or (name == "Stop" and b.kind != "ARC"):
                         it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
                     it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter) if name != "Beam" else None
+                    if name == "Beam":                   # tick box: show the field in the views (dose is not affected)
+                        it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+                        it.setCheckState(Qt.Checked if b.visible else Qt.Unchecked)
+                        it.setToolTip("Tick to show this field in the views; untick to hide it. "
+                                      "Hidden fields still count in the dose.")
                     self.table.setItem(r, c, it)
             if b.name == st.cur_beam:
                 self.table.selectRow(r)
@@ -268,6 +273,11 @@ class BeamsPanel(QWidget):
         b = p.beams[it.row()]
         col = COLS[it.column()]
         if col == "Beam":
+            shown = it.checkState() == Qt.Checked
+            if shown != b.visible:                       # the tick box was changed
+                b.visible = shown
+                self.state.message.emit(f"{b.name}: {'shown' if shown else 'hidden'} in the views (still in the dose)")
+                self.state.changed.emit("plan"); return
             new = it.text().strip()
             if new and p.beam(new) is None:
                 if b.name in p.beam_dose:

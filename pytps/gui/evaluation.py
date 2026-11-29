@@ -6,8 +6,9 @@ import datetime
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
-                               QMenu, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QHeaderView,
+                               QInputDialog, QLabel, QMenu, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
 
 from ..core.plan import dose_at, dvh
 
@@ -64,13 +65,49 @@ def _cmp(state):
 
 class DVHWidget(_PlotMenu, QWidget):
     KIND, FILE = "DVH", "DVH"
+    BAR = 30                                       # height of the control row above the plot
 
     def __init__(self, state, parent=None):
         super().__init__(parent)
         self.state = state
         self.curves, self.cmp_curves = {}, {}
-        self.setMinimumHeight(120)
+        self._geo = None                            # (L, R, dmax) of the last drawn plot, for mouse reading
+        self.setMinimumHeight(150)
+        bar = QHBoxLayout(); bar.setContentsMargins(48, 3, 8, 0); bar.setSpacing(6)
+        self.read_on = QCheckBox("Read V at")
+        self.read_on.setToolTip("Show the volume that receives at least this dose (e.g. V20 of the lungs) for every "
+                                "structure, next to its name. Clicking on the DVH also sets the dose.")
+        self.read_dose = QDoubleSpinBox(); self.read_dose.setRange(0, 500); self.read_dose.setDecimals(1)
+        self.read_dose.setSingleStep(1); self.read_dose.setValue(20); self.read_dose.setSuffix(" Gy")
+        self.vol_unit = QComboBox(); self.vol_unit.addItems(["Volume %", "Volume cc"])
+        self.vol_unit.setToolTip("Volume axis in percent of the structure or in cubic centimetres")
+        hint = QLabel("(or click on the DVH)"); hint.setStyleSheet("color:#6b7785;font-size:11px")
+        for w in (self.read_on, self.read_dose, hint):
+            bar.addWidget(w)
+        bar.addStretch(1); bar.addWidget(self.vol_unit)
+        lay = QVBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.addLayout(bar); lay.addStretch(1)
+        self.read_on.toggled.connect(self.update); self.read_dose.valueChanged.connect(self._read_changed)
+        self.vol_unit.currentIndexChanged.connect(self.update)
         state.changed.connect(self._changed)
+
+    def _read_changed(self, _v):
+        self.read_on.setChecked(True); self.update()
+
+    def read_value(self):
+        return float(self.read_dose.value()) if self.read_on.isChecked() else None
+
+    def in_cc(self):
+        return self.vol_unit.currentIndex() == 1
+
+    def mousePressEvent(self, ev):
+        """Left click on the plot: read the volumes at the clicked dose."""
+        if ev.button() == Qt.LeftButton and self._geo and self.curves:
+            L, R, dmax = self._geo
+            x = ev.position().x()
+            if L <= x <= R:
+                self.read_dose.setValue(round((x - L) / (R - L) * dmax, 1))
+                return
+        super().mousePressEvent(ev)
 
     def _changed(self, w):
         if w in ("dose", "structures", "image", "plans", "compare"):
@@ -94,7 +131,8 @@ class DVHWidget(_PlotMenu, QWidget):
 
     def paintEvent(self, ev):
         p = QPainter(self); p.fillRect(self.rect(), QColor(250, 251, 252)); p.setRenderHint(QPainter.Antialiasing)
-        draw_dvh(p, QRectF(self.rect()), self.state, self.curves, self.cmp_curves)
+        self._geo = draw_dvh(p, QRectF(self.rect()).adjusted(0, self.BAR, 0, 0), self.state, self.curves,
+                             self.cmp_curves, read=self.read_value(), cc=self.in_cc())
         p.end()
 
     def has_data(self):
@@ -107,7 +145,8 @@ class DVHWidget(_PlotMenu, QWidget):
             p.setPen(QColor(20, 24, 32)); f = QFont(); f.setPointSizeF(10); f.setBold(True); p.setFont(f)
             title = f"DVH · {st.plan.name} · Rx {st.plan.rx.dose:g} Gy / {st.plan.rx.fractions} fx"
             p.drawText(QPointF(r.left() + 48, r.top() + 16), title)
-            draw_dvh(p, r.adjusted(0, 24, 0, 0), st, self.curves, self.cmp_curves)
+            draw_dvh(p, r.adjusted(0, 24, 0, 0), st, self.curves, self.cmp_curves, read=self.read_value(),
+                     cc=self.in_cc())
         return render_image(draw, w, h)
 
     def table(self):
@@ -125,44 +164,75 @@ class DVHWidget(_PlotMenu, QWidget):
         return head, rows
 
 
-def draw_dvh(p, rect, state, curves, cmp_curves):
+def _nice_step(top):
+    for k in (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000):
+        if top / k <= 6:
+            return k
+    return 10 ** int(np.log10(max(top, 1)))
+
+
+def draw_dvh(p, rect, state, curves, cmp_curves, read=None, cc=False):
+    """Cumulative DVH. read: dose (Gy) at which V is read for every curve; cc: volume axis in cm³ instead of %.
+    Returns (L, R, dmax) of the plot area."""
     if not curves:
         p.setPen(QColor(120, 130, 145)); p.drawText(rect, Qt.AlignCenter, "DVH: calculate the dose (Planning ▸ Prescription ▸ Calculate dose)")
-        return
+        return None
     rx = state.plan.rx.dose
     allc = list(curves.values()) + list(cmp_curves.values())
     dmax = max(max(d["max"] for _, d in allc), rx) * 1.08
-    L, R, T, B = rect.left() + 48, rect.right() - 175, rect.top() + 10, rect.bottom() - 26
+    vtop = max(d["cc"] for _, d in allc) * 1.05 if cc else 100.0
+    vtop = max(vtop, 1e-6)
+    leg = 240 if read is not None else 175
+    L, R, T, B = rect.left() + 52, rect.right() - leg, rect.top() + 10, rect.bottom() - 26
     f = QFont(); f.setPointSizeF(8.5); p.setFont(f)
     step = 10 if dmax > 60 else 5 if dmax > 25 else 2
     for d in np.arange(0, dmax + 1e-6, step):
         x = L + (R - L) * d / dmax; p.setPen(QColor(222, 227, 233)); p.drawLine(QPointF(x, T), QPointF(x, B))
         p.setPen(QColor(90, 100, 115)); p.drawText(QPointF(x - 8, B + 14), f"{d:g}")
-    for v in range(0, 101, 20):
-        y = B - (B - T) * v / 100; p.setPen(QColor(222, 227, 233)); p.drawLine(QPointF(L, y), QPointF(R, y))
-        p.setPen(QColor(90, 100, 115)); p.drawText(QPointF(L - 26, y + 4), f"{v}")
+    vstep = _nice_step(vtop) if cc else 20
+    for v in np.arange(0, vtop + 1e-6, vstep):
+        y = B - (B - T) * v / vtop; p.setPen(QColor(222, 227, 233)); p.drawLine(QPointF(L, y), QPointF(R, y))
+        p.setPen(QColor(90, 100, 115)); p.drawText(QPointF(L - 34, y + 4), f"{v:g}")
     p.setPen(QPen(QColor(200, 150, 0), 1, Qt.DashLine)); xr = L + (R - L) * rx / dmax; p.drawLine(QPointF(xr, T), QPointF(xr, B))
     p.setPen(QColor(90, 100, 115)); p.drawText(QPointF((L + R) / 2 - 25, rect.bottom() - 2), "Dose (Gy)")
-    p.save(); p.translate(rect.left() + 12, (T + B) / 2 + 25); p.rotate(-90); p.drawText(0, 0, "Volume (%)"); p.restore()
+    p.save(); p.translate(rect.left() + 12, (T + B) / 2 + 25); p.rotate(-90)
+    p.drawText(0, 0, "Volume (cc)" if cc else "Volume (%)"); p.restore()
+
+    def vols(d):
+        return d["volume"] * d["cc"] / 100.0 if cc else d["volume"]
 
     def curve(col, d, dash):
         c = QColor(*col)
         if sum(col) > 600:
             c = c.darker(140)
         p.setPen(QPen(c, 1.4 if dash else 2, Qt.DashLine if dash else Qt.SolidLine))
-        xs = L + (R - L) * d["dose"] / dmax; ys = B - (B - T) * d["volume"] / 100
+        xs = L + (R - L) * d["dose"] / dmax; ys = B - (B - T) * vols(d) / vtop
         p.drawPolyline(QPolygonF([QPointF(x, y) for x, y in zip(xs, ys)]))
         return c
     p.save(); p.setClipRect(QRectF(L, T - 2, R - L, B - T + 4))
     for _, (col, d) in cmp_curves.items():
         curve(col, d, True)
     shown = [(name, col, d, curve(col, d, False)) for name, (col, d) in curves.items()]
+    if read is not None and 0 <= read <= dmax:
+        xq = L + (R - L) * read / dmax
+        p.setPen(QPen(QColor(40, 90, 200), 1.2, Qt.DashLine)); p.drawLine(QPointF(xq, T), QPointF(xq, B))
+        for name, col, d, c in shown:                    # a dot where each curve crosses the reading dose
+            v = d["V"](read) * (d["cc"] / 100.0 if cc else 1.0)
+            p.setPen(Qt.NoPen); p.setBrush(c); p.drawEllipse(QPointF(xq, B - (B - T) * v / vtop), 3.2, 3.2)
+        p.setBrush(Qt.NoBrush)
     p.restore()
+    if read is not None:
+        p.setPen(QColor(40, 90, 200)); p.drawText(QPointF(min(L + (R - L) * read / dmax, R) + 3, T + 9), f"V{read:g}")
     ly = T + 12
     for name, col, d, c in shown:
-        p.setPen(c); p.drawText(QPointF(R + 10, ly), f"{name}  {d['mean']:.1f} Gy"); ly += 15
+        txt = f"{name}  {d['mean']:.1f} Gy"
+        if read is not None:
+            v = d["V"](read)
+            txt += f" · V{read:g} {v * d['cc'] / 100.0:.1f} cc" if cc else f" · V{read:g} {v:.1f} %"
+        p.setPen(c); p.drawText(QPointF(R + 10, ly), txt); ly += 15
     if cmp_curves and state.compare is not None:
         p.setPen(QColor(90, 100, 115)); p.drawText(QPointF(R + 10, ly + 6), f"dashed: {state.compare.name}")
+    return L, R, dmax
 
 
 class EvaluationPanel(QWidget):

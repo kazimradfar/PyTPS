@@ -163,6 +163,7 @@ and the other views follow.
   IMRT constraints, calculate dose (F5), optimise (F6), dose display, show beams in the slices.
 - **Plans**: new, copy, rename, delete, plan sum, export/import RT Plan and RT Dose, PDF plan report.
 - **Tools**: measure distance, beam data and model.
+- **Constraints** (directly in the menu bar): reference table of dose constraints for organs at risk (section 13.4).
 - **Help**: user manual (Shift + F1), guided exercise VMAT-TBI (F1), about PyTPS.
 
 ## 5. Viewing images
@@ -291,7 +292,7 @@ adds the parallel-opposed beam and **Delete** removes it. The table has one row 
 
 | Column | Meaning |
 |---|---|
-| Beam | name (editable) |
+| Beam | name (editable) and a **tick box**: untick to hide the field in the slice, BEV, 3D and room views (a hidden field still counts in the dose and cannot be grabbed with the mouse) |
 | Energy | 6X or 10X |
 | Type | STATIC or ARC |
 | Gantry, Stop | gantry angle; for arcs the start and stop angle (degrees, IEC) |
@@ -470,6 +471,16 @@ Cumulative dose-volume histograms of all visible structures; the dashed vertical
 The mean dose of each structure is listed on the right. Curves of the compared plan are dashed.
 Right-click the DVH to save it as an image, copy it, or export the data (chapter 15).
 
+Controls above the DVH:
+
+- **Read V at … Gy**: tick it (or simply click on the DVH at a dose) to read the volume that receives at least that
+  dose for every structure, e.g. *V20* of the lungs. A blue dashed line marks the dose, a dot marks where each curve
+  crosses it, and the value is written after the structure name (*Lungs 8.9 Gy · V20 11.6 %*).
+- **Volume % / Volume cc**: the volume axis in percent of the structure (default) or in cubic centimetres, for
+  constraints given in cc (e.g. small bowel V15 < 120 cc).
+
+The exported DVH image shows the same reading and axis.
+
 ### 13.2 Dose profile
 
 The **Profile** tab shows the dose along a line through the crosshair: head–foot (default), right–left or
@@ -487,6 +498,21 @@ each isocentre, so cold or hot junctions between fields are easy to see. Right-c
 
 Useful goals (examples from common practice; check your institution's protocol): PTV V95 % ≥ 95 %, PTV D2 ≤ 107 %,
 mean lung dose ≤ 20 Gy, cord maximum ≤ 45–50 Gy, rectum V70 ≤ 20 %.
+
+### 13.4 Dose constraints (menu bar ▸ Constraints)
+
+A reference table of typical dose constraints for organs at risk with conventional fractionation (1.8–2 Gy per
+fraction), from QUANTEC (Int J Radiat Oncol Biol Phys 2010;76(3 Suppl)) and common practice: CNS, head and neck,
+thorax, abdomen, pelvis and TBI. Each row gives the organ, the constraint (e.g. *Lungs V20Gy ≤ 30 %*,
+*Spinal cord Dmax ≤ 45 Gy*), the clinical endpoint and the source.
+
+- **Site** and **Search** filter the table.
+- **In this patient** lists the structures that match the organ (names such as *Parotid_L*, *Lens R* are found).
+- Select rows and press **Add selected as clinical goals**: they appear in Evaluation ▸ Clinical goals with pass/fail.
+  For "both lungs" or "both kidneys" make one structure first (Contouring ▸ Boolean union, e.g. Lungs = Lung_L + Lung_R).
+- Constraints in cc (small bowel) are shown only; read them from the DVH with **Volume cc**.
+
+These are teaching values; every department follows its own protocol.
 
 ## 14. Plans
 

@@ -276,7 +276,8 @@ class SliceView(QWidget):
         if st.plan is None or not st.plan.beams or not getattr(self, "edit_fields", True):
             return []
         cur = st.plan.beam(st.cur_beam) or st.plan.beams[0]
-        return [cur] + [q for q in st.plan.beams if q is not cur and getattr(q, "visible", True)]
+        first = [cur] if getattr(cur, "visible", True) else []          # a hidden field cannot be grabbed
+        return first + [q for q in st.plan.beams if q is not cur and getattr(q, "visible", True)]
 
     ROT_LABEL = {"gantry": "G", "stop": "stop", "collimator": "Col", "couch": "Couch"}
 
