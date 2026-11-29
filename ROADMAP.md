@@ -30,11 +30,11 @@ Mouse: resize and move every field on its own, rotate gantry, collimator and cou
 all fields and their junctions (overlap or gap) shown in the coronal and sagittal views; planning tabs scroll on small
 screens; add-ons (Tools ▸ Add-ons) for course- or project-specific exercises.
 
-## 0.2.4 (in progress)
+## 0.2.4 (done)
 Tick box per field to show or hide it in the views; Constraints in the menu bar (organ-at-risk dose constraints from
 QUANTEC and common practice, added as clinical goals with one click); DVH: read V at a dose (e.g. V20) for every
 structure, volume axis in % or cc; plan templates for each case (Constraints ▸ Plan templates); real DICOM cases
-in the practice list (Patient ▸ Add DICOM case).
+in the practice list (Patient ▸ Add DICOM case); Patient workspace scrolls on small screens; new program icon (a linac).
 
 ## 0.3 (ideas)
 - Virtual QA: detector array and gamma analysis of a plan; film in a phantom.

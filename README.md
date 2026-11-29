@@ -13,7 +13,7 @@ Developed by **Kazim Radfar**, PhD student in Medical Physics.
 > **Not for clinical use.** PyTPS is not a medical device, is not commissioned for any treatment machine
 > and must not be used to plan, check or deliver patient treatments. The beam data are generic teaching values.
 
-## Features (version 0.2.3)
+## Features (version 0.2.4)
 
 - **Patient**: import DICOM CT, RT Structure Set (read locally; names and IDs are replaced by an anonymous
   code), practice phantoms (water, thorax, pelvis, head and neck, breast, whole body for TBI),
