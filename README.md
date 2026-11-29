@@ -17,6 +17,14 @@ Developed by **Kazim Radfar**, PhD student in Medical Physics.
 > weights, wedges, margins, optimisation). Its dose values are approximate: the dose model is a simple pencil beam
 > with generic beam data, least accurate in and near the lungs (user manual, section 16.2).
 
+## Why PyTPS
+
+During my one-year fellowship, we students had only limited access to the clinical treatment planning
+workstations, and working on the newest versions of a planning system was an ambitious wish rather than part of our
+training. That experience was the idea behind PyTPS: a planning system that runs on any laptop, so that students
+who have never sat at a real TPS workstation can learn how one looks and works, and practise the planning steps
+before they meet the clinical system. — Kazim Radfar
+
 ## Features (version 0.2.4)
 
 - **Patient**: import DICOM CT, RT Structure Set (read locally; names and IDs are replaced by an anonymous

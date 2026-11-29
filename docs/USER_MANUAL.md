@@ -46,6 +46,12 @@ MSc students of medical physics and for their teachers. Chapters 4 to 15 follow 
 patient → contours → beams → prescription → dose → optimisation → evaluation → export. Chapter 17 is a complete
 exercise (whole-body VMAT for total body irradiation) and chapter 18 has shorter exercises.
 
+**Why PyTPS was made.** During the author's one-year fellowship, students had only limited access to the clinical
+treatment planning workstations, and working on the newest versions of a planning system was an ambitious wish
+rather than part of the training. PyTPS grew from that experience: it runs on any laptop, so that students who have
+never sat at a real TPS workstation can learn how one looks and works, and practise the planning steps before they
+meet the clinical system.
+
 Conventions used in this manual:
 
 - **Menu ▸ Item** means: open the menu and choose the item, for example **Planning ▸ Calculate dose**.
