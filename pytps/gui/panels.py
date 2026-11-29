@@ -7,8 +7,8 @@ import os
 import numpy as np
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QColorDialog, QComboBox, QDoubleSpinBox, QFileDialog,
-                               QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox,
+from PySide6.QtWidgets import (QAbstractItemView, QColorDialog, QComboBox, QDoubleSpinBox, QFileDialog, QFrame,
+                               QScrollArea, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox,
                                QProgressDialog, QPushButton, QTableWidget, QTableWidgetItem, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget, QApplication)
 
@@ -48,16 +48,18 @@ class PatientPanel(QWidget):
         super().__init__(parent)
         self.state = state
         self.series = []
-        lay = QVBoxLayout(self)
+        inner = QWidget()                              # scrolls on small screens instead of squeezing the groups
+        lay = QVBoxLayout(inner); lay.setSpacing(10)
         g = QGroupBox("Import DICOM")
         gl = QVBoxLayout(g)
         gl.addWidget(_btn("Select folder…", self.choose_folder, "Read a folder with CT, RT Structure Set (and RT Plan / RT Dose) files"))
         self.tree = QTreeWidget(); self.tree.setHeaderLabels(["Series", "Files"]); self.tree.setRootIsDecorated(False)
-        self.tree.header().setSectionResizeMode(0, QHeaderView.Stretch); self.tree.setMinimumHeight(120)
+        self.tree.header().setSectionResizeMode(0, QHeaderView.Stretch); self.tree.setMinimumHeight(110)
         gl.addWidget(self.tree)
         gl.addWidget(_btn("Load selected CT + structures", self.load_selected))
-        note = QLabel("Files are read on this computer only. Names and IDs are replaced by an anonymous code. "
-                      "Use de-identified data and follow your hospital's rules.")
+        note = QLabel("Read on this computer only; names and IDs become an anonymous code.")
+        note.setToolTip("Files are read on this computer only. Names and IDs are replaced by an anonymous code. "
+                        "Use de-identified data and follow your hospital's rules.")
         note.setWordWrap(True); note.setStyleSheet("color:#6b7785;font-size:11px")
         gl.addWidget(note)
         lay.addWidget(g)
@@ -73,9 +75,10 @@ class PatientPanel(QWidget):
                            "The Cancer Imaging Archive. Only the folder path is remembered."))
         g2b.addWidget(_btn("Remove case", self.remove_case, "Remove the chosen case from the list (the files stay)"))
         g2v.addLayout(g2b)
-        cn = QLabel("Cases are DICOM folders on this computer: CT with an RT Structure Set. Free de-identified "
-                    "examples: The Cancer Imaging Archive (cancerimagingarchive.net), e.g. LCTSC (thorax) or "
-                    "HNC-IMRT-70-33 (head and neck). Cite the dataset when you use it.")
+        cn = QLabel("A case is a DICOM folder (CT + structures), e.g. from cancerimagingarchive.net.")
+        cn.setToolTip("Cases are DICOM folders on this computer: a CT with an RT Structure Set. Free de-identified "
+                      "examples: The Cancer Imaging Archive (cancerimagingarchive.net), e.g. LCTSC (thorax) or "
+                      "HNC-IMRT-70-33 (head and neck). Cite the dataset when you use it. See the user manual, 6.2.")
         cn.setWordWrap(True); cn.setStyleSheet("color:#6b7785;font-size:11px"); g2v.addWidget(cn)
         lay.addWidget(g2)
         g3 = QGroupBox("Patient and image")
@@ -86,11 +89,14 @@ class PatientPanel(QWidget):
         g4 = QGroupBox("CT number to relative electron density")
         g4l = QVBoxLayout(g4)
         self.ctab = QTableWidget(0, 2); self.ctab.setHorizontalHeaderLabels(["HU", "ρe (rel.)"])
-        self.ctab.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); self.ctab.verticalHeader().hide(); self.ctab.setMaximumHeight(200)
+        self.ctab.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); self.ctab.verticalHeader().hide(); self.ctab.setMinimumHeight(150); self.ctab.setMaximumHeight(220)
         g4l.addWidget(self.ctab)
         g4l.addWidget(_btn("Apply table", self.apply_ct_table, "Used by the dose calculation"))
         lay.addWidget(g4)
         lay.addStretch(1)
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); sc.setWidget(inner)
+        outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0); outer.addWidget(sc)
         state.changed.connect(lambda w: self.refresh() if w == "image" else None)
 
     # ------------------------------------------------------------------ actions
