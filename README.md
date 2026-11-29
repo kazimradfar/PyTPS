@@ -114,7 +114,7 @@ command `pytps`). The Windows program contains Python and all packages, so nothi
 | `pytps/gui/` | main window, panels, views, overlays, evaluation, guided exercise, manual viewer, icons |
 | `pytps/resources/` | program icon |
 | `tests/` | automatic tests (`python -m pytest tests -q`) |
-| `docs/` | user manual with images, editing guide |
+| `docs/` | user manual with images |
 | `installer/` | Inno Setup script of the Windows setup program |
 | `.github/workflows/build.yml` | tests, screenshots and (on request) the Windows build and release |
 | `run_pytps.py`, `start_pytps.bat`, `start_pytps.sh` | start scripts |

@@ -747,5 +747,4 @@ courses, as long as the copyright notice is kept. There is no warranty of any ki
 Please cite it as: *Radfar K. PyTPS: an educational radiotherapy treatment planning system (version 0.2.4).
 https://github.com/kazimradfar/PyTPS*
 
-Bug reports and suggestions are welcome as GitHub issues in the repository. How to change the program yourself is
-described in `docs/EDITING_GUIDE.md`.
+Bug reports and suggestions are welcome as GitHub issues in the repository.
