@@ -163,7 +163,7 @@ and the other views follow.
   IMRT constraints, calculate dose (F5), optimise (F6), dose display, show beams in the slices.
 - **Plans**: new, copy, rename, delete, plan sum, export/import RT Plan and RT Dose, PDF plan report.
 - **Tools**: measure distance, beam data and model.
-- **Constraints** (directly in the menu bar): reference table of dose constraints for organs at risk (section 13.4).
+- **Constraints** (directly in the menu bar): dose constraints for organs at risk and plan templates for each case (section 13.4).
 - **Help**: user manual (Shift + F1), guided exercise VMAT-TBI (F1), about PyTPS.
 
 ## 5. Viewing images
@@ -232,6 +232,19 @@ Without patient data, load a phantom (**File ▸ Load practice phantom** or the 
 | Head and neck | body, PTV, spinal cord, brainstem, parotids, mandible | IMRT / VMAT with many organs |
 | Breast (left) | body, breast PTV, lungs, heart, right breast | tangential fields, wedges |
 | Whole body 90 cm (TBI) | body, lungs, kidneys, PTV | multi-isocentre VMAT-TBI (chapter 17) |
+
+**Practice cases with real images.** Real CT scans can be added to the same list as *Case: …*:
+
+1. Download one de-identified patient with a CT and an RT Structure Set, for example from The Cancer Imaging Archive
+   (cancerimagingarchive.net): LCTSC (thorax, about 80 MB per patient) or HNC-IMRT-70-33 (head and neck, with plan
+   and dose). Download only the series of one patient (Search ▸ select the CT and RTSTRUCT of one subject ▸ cart).
+2. Patient workspace ▸ **Add DICOM case…**, choose that patient's folder and give it a name.
+3. The case is now in the list: choose it and press **Load** (or the toolbar's Phantom button). PyTPS loads the CT
+   with the most slices and its structure set.
+
+Only the folder path is remembered on this computer; the images are not copied into PyTPS. **Remove case** takes it
+off the list and leaves the files. Cite the dataset when you use it in teaching material. PyTPS itself contains no
+patient images.
 
 ### 6.3 CT-to-density table
 
@@ -513,6 +526,12 @@ thorax, abdomen, pelvis and TBI. Each row gives the organ, the constraint (e.g. 
 - Constraints in cc (small bowel) are shown only; read them from the DVH with **Volume cc**.
 
 These are teaching values; every department follows its own protocol.
+
+The second tab, **Plan templates**, gives a plain-text plan for each case: getting started (one field in water),
+prostate, lung, oesophagus, left breast (tangents), head and neck, pre-operative rectum, whole brain and TBI. Each
+gives the reference trial or protocol (e.g. RTOG 0415, RTOG 0617, CROSS, START B, FAST-Forward), the prescription,
+volumes and margins, beam arrangement, organ goals and what to check, followed by the PyTPS steps and where to
+read more (ICRU 50/62/83, QUANTEC, NRG Oncology protocols). **Copy text** copies a template, e.g. into your notes.
 
 ## 14. Plans
 

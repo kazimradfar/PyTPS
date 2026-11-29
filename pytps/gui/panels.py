@@ -1,8 +1,11 @@
 """Workspace panels: Patient (import, phantoms, CT-to-density) and Contouring (structure set and tools)."""
 from __future__ import annotations
 
+import json
+import os
+
 import numpy as np
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QColorDialog, QComboBox, QDoubleSpinBox, QFileDialog,
                                QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox,
@@ -12,6 +15,24 @@ from PySide6.QtWidgets import (QAbstractItemView, QColorDialog, QComboBox, QDoub
 from ..core import dicomio
 from ..core.phantoms import PHANTOMS
 from ..core.structures import STRUCT_TYPES, StructureSet
+
+
+CASE_PREFIX = "Case: "
+CASES_KEY = "practice_cases"
+
+
+def saved_cases() -> list[dict]:
+    """Practice cases from DICOM: [{"name", "folder"}], remembered on this computer (only the folder path)."""
+    try:
+        v = QSettings("PyTPS", "PyTPS").value(CASES_KEY, "[]")
+        out = json.loads(v) if isinstance(v, str) else []
+        return [c for c in out if isinstance(c, dict) and c.get("name") and c.get("folder")]
+    except (ValueError, TypeError):
+        return []
+
+
+def save_cases(cases: list[dict]) -> None:
+    QSettings("PyTPS", "PyTPS").setValue(CASES_KEY, json.dumps(cases))
 
 
 def _btn(text, slot, tip=""):
@@ -40,10 +61,22 @@ class PatientPanel(QWidget):
         note.setWordWrap(True); note.setStyleSheet("color:#6b7785;font-size:11px")
         gl.addWidget(note)
         lay.addWidget(g)
-        g2 = QGroupBox("Practice phantoms")
-        g2l = QHBoxLayout(g2)
-        self.ph = QComboBox(); self.ph.addItems(list(PHANTOMS))
+        g2 = QGroupBox("Practice phantoms and cases")
+        g2v = QVBoxLayout(g2)
+        g2l = QHBoxLayout()
+        self.ph = QComboBox(); self.fill_practice()
         g2l.addWidget(self.ph, 1); g2l.addWidget(_btn("Load", lambda: self.load_phantom(self.ph.currentText())))
+        g2v.addLayout(g2l)
+        g2b = QHBoxLayout()
+        g2b.addWidget(_btn("Add DICOM case…", self.add_case,
+                           "Add a folder with a real (de-identified) CT and structures to this list, e.g. a case from "
+                           "The Cancer Imaging Archive. Only the folder path is remembered."))
+        g2b.addWidget(_btn("Remove case", self.remove_case, "Remove the chosen case from the list (the files stay)"))
+        g2v.addLayout(g2b)
+        cn = QLabel("Cases are DICOM folders on this computer: CT with an RT Structure Set. Free de-identified "
+                    "examples: The Cancer Imaging Archive (cancerimagingarchive.net), e.g. LCTSC (thorax) or "
+                    "HNC-IMRT-70-33 (head and neck). Cite the dataset when you use it.")
+        cn.setWordWrap(True); cn.setStyleSheet("color:#6b7785;font-size:11px"); g2v.addWidget(cn)
         lay.addWidget(g2)
         g3 = QGroupBox("Patient and image")
         g3l = QVBoxLayout(g3)
@@ -86,6 +119,11 @@ class PatientPanel(QWidget):
         cts = [s for s in chosen if s.modality == "CT"]
         if len(cts) != 1:
             QMessageBox.warning(self, "Import", "Select exactly one CT series."); return
+        self._load(cts[0], [s for s in chosen if s.modality == "RTSTRUCT"])
+
+    def _load(self, ct, structs, source="DICOM"):
+        """Load one CT series and its RT Structure Sets."""
+        cts, chosen = [ct], list(structs)
         dlg = QProgressDialog("Loading CT…", None, 0, 100, self); dlg.setWindowModality(Qt.WindowModal); dlg.show()
         try:
             img = dicomio.load_ct(cts[0].files, progress=lambda n, t: (dlg.setMaximum(t), dlg.setValue(n), QApplication.processEvents()))
@@ -99,14 +137,85 @@ class PatientPanel(QWidget):
                 ss.structures.remove(body); ss.structures.insert(0, body)
                 self.state.message.emit("No external contour in the structure set: BODY was created from the CT (threshold −350 HU)")
         except Exception as e:
-            QMessageBox.warning(self, "Import", f"Could not load the data:\n{e}"); return
+            QMessageBox.warning(self, "Import", f"Could not load the data:\n{e}"); return False
         finally:
             dlg.close()
-        self.state.set_case(img, ss, "DICOM")
+        self.state.set_case(img, ss, source)
+        return True
+
+    # ------------------------------------------------------------------ practice phantoms and DICOM cases
+    def fill_practice(self, select=None):
+        cur = select or self.ph.currentText()
+        self.ph.blockSignals(True); self.ph.clear()
+        self.ph.addItems(list(PHANTOMS) + [CASE_PREFIX + c["name"] for c in saved_cases()])
+        if cur and self.ph.findText(cur) >= 0:
+            self.ph.setCurrentText(cur)
+        self.ph.blockSignals(False)
 
     def load_phantom(self, name):
+        if name.startswith(CASE_PREFIX):
+            case = next((c for c in saved_cases() if c["name"] == name[len(CASE_PREFIX):]), None)
+            return self.load_case(case["folder"], case["name"]) if case else False
         img, ss = PHANTOMS[name]()
         self.state.set_case(img, ss, f"phantom: {name}")
+        return True
+
+    @staticmethod
+    def pick_series(series):
+        """The CT with most slices and the RT Structure Set(s) on the same frame of reference."""
+        cts = [s for s in series if s.modality == "CT"]
+        if not cts:
+            return None, []
+        ct = max(cts, key=lambda s: len(s.files))
+        rts = [s for s in series if s.modality == "RTSTRUCT"
+               and (not s.frame_uid or not ct.frame_uid or s.frame_uid == ct.frame_uid)]
+        return ct, rts[:1]
+
+    def load_case(self, folder, name=None):
+        if not os.path.isdir(folder):
+            QMessageBox.warning(self, "Practice case", f"The folder of this case is not there any more:\n{folder}")
+            return False
+        series = self._scan(folder)
+        ct, rts = self.pick_series(series or [])
+        if ct is None:
+            QMessageBox.warning(self, "Practice case", "No CT series in this folder."); return False
+        return self._load(ct, rts, f"case: {name or os.path.basename(folder)}")
+
+    def _scan(self, folder):
+        dlg = QProgressDialog("Scanning DICOM files…", None, 0, 100, self); dlg.setWindowModality(Qt.WindowModal); dlg.show()
+        try:
+            return dicomio.scan_folder(folder, lambda n, t: (dlg.setMaximum(t), dlg.setValue(n), QApplication.processEvents()))
+        except Exception as e:  # noqa: BLE001 - unreadable folder: say so
+            QMessageBox.warning(self, "Practice case", str(e)); return None
+        finally:
+            dlg.close()
+
+    def add_case(self, folder=None, name=None):
+        folder = folder or QFileDialog.getExistingDirectory(self, "Folder of one patient (CT and RT Structure Set)")
+        if not folder:
+            return False
+        ct, rts = self.pick_series(self._scan(folder) or [])
+        if ct is None:
+            QMessageBox.warning(self, "Practice case", "No CT series in this folder."); return False
+        if name is None:
+            name, ok = QInputDialog.getText(self, "Practice case", "Name in the list", text=os.path.basename(os.path.normpath(folder)))
+            if not ok or not name.strip():
+                return False
+        name = name.strip()
+        cases = [c for c in saved_cases() if c["name"] != name] + [{"name": name, "folder": os.path.abspath(folder)}]
+        save_cases(cases)
+        self.fill_practice(CASE_PREFIX + name)
+        self.state.message.emit(f"Practice case added: {name} ({len(ct.files)} CT slices"
+                                + (", with structures)" if rts else ", no structure set)"))
+        return True
+
+    def remove_case(self):
+        name = self.ph.currentText()
+        if not name.startswith(CASE_PREFIX):
+            QMessageBox.information(self, "Practice case", "Choose a case (Case: …) in the list first."); return
+        save_cases([c for c in saved_cases() if c["name"] != name[len(CASE_PREFIX):]])
+        self.fill_practice()
+        self.state.message.emit(f"Removed from the list: {name} (the files are not touched)")
 
     def refresh(self):
         st = self.state

@@ -8,8 +8,12 @@ from __future__ import annotations
 import re
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
+                               QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
+
+from .plan_templates import TEMPLATES, template_text
 
 QUANTEC = "QUANTEC 2010"
 COMMON = "common practice"
@@ -125,9 +129,12 @@ class ConstraintsDialog(QDialog):
     def __init__(self, window):
         super().__init__(window)
         self.window_ = window
-        self.setWindowTitle("Dose constraints for organs at risk")
-        self.resize(1000, 560)
-        lay = QVBoxLayout(self)
+        self.setWindowTitle("Constraints and plan templates")
+        self.resize(1000, 600)
+        outer = QVBoxLayout(self)
+        self.tabs = QTabWidget(); outer.addWidget(self.tabs, 1)
+        page = QWidget(); lay = QVBoxLayout(page)
+        self.tabs.addTab(page, "Constraints")
         top = QHBoxLayout()
         top.addWidget(QLabel("Site"))
         self.site = QComboBox(); self.site.addItems(SITES); self.site.currentIndexChanged.connect(self.fill)
@@ -151,11 +158,35 @@ class ConstraintsDialog(QDialog):
         add = QPushButton("Add selected as clinical goals")
         add.setToolTip("Adds the selected constraints to Evaluation ▸ Clinical goals for the matching structures")
         add.clicked.connect(self.add_goals)
-        close = QPushButton("Close"); close.clicked.connect(self.close)
-        row.addWidget(add); row.addStretch(1); row.addWidget(close)
+        row.addWidget(add); row.addStretch(1)
         lay.addLayout(row)
+        self.tabs.addTab(self._templates_page(), "Plan templates")
+        close = QPushButton("Close"); close.clicked.connect(self.close)
+        bottom = QHBoxLayout(); bottom.addStretch(1); bottom.addWidget(close); outer.addLayout(bottom)
         self.rows = []
         self.fill()
+
+    def _templates_page(self):
+        """How to make a teaching plan for each case, as plain text (list of cases on the left)."""
+        page = QWidget(); lay = QHBoxLayout(page)
+        self.cases = QListWidget(); self.cases.addItems(list(TEMPLATES)); self.cases.setMaximumWidth(290)
+        self.template = QPlainTextEdit(); self.template.setReadOnly(True)
+        f = QFont("Consolas"); f.setStyleHint(QFont.Monospace); f.setPointSizeF(9.5); self.template.setFont(f)
+        self.template.setLineWrapMode(QPlainTextEdit.WidgetWidth)
+        self.cases.currentTextChanged.connect(lambda n: self.template.setPlainText(template_text(n)) if n else None)
+        right = QVBoxLayout(); right.addWidget(self.template, 1)
+        copy = QPushButton("Copy text"); copy.setToolTip("Copy this template to the clipboard")
+        copy.clicked.connect(lambda: QApplication.clipboard().setText(self.template.toPlainText()))
+        r = QHBoxLayout(); r.addStretch(1); r.addWidget(copy); right.addLayout(r)
+        lay.addWidget(self.cases); lay.addLayout(right, 1)
+        self.cases.setCurrentRow(0)
+        return page
+
+    def show_template(self, name):
+        self.tabs.setCurrentIndex(1)
+        items = self.cases.findItems(name, Qt.MatchExactly)
+        if items:
+            self.cases.setCurrentItem(items[0])
 
     def _names(self):
         ss = getattr(self.window_.state, "ss", None)

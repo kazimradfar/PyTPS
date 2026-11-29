@@ -76,3 +76,54 @@ def test_constraints_dvh_reader_and_beam_tick(tmp_path):
     item = bp.table.item(0, 0); item.setCheckState(Qt.Checked); app.processEvents()
     assert st.plan.beams[0].visible is True
     w.close()
+
+
+def test_plan_templates():
+    from pytps.gui.plan_templates import TEMPLATES, template_text
+    names = " ".join(TEMPLATES).lower()
+    for site in ("prostate", "lung", "oesophagus", "breast", "head and neck", "rectum", "brain", "tbi"):
+        assert site in names
+    for n in TEMPLATES:
+        t = template_text(n)
+        assert "Prescription" in t or "schedule" in t or "Common" in t
+        assert "How to do it in PyTPS" in t and "Not for clinical use" in t
+
+
+def test_templates_tab_and_dicom_practice_case(tmp_path):
+    pytest.importorskip("pydicom")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from pytps.core import dicomio, phantoms
+    from pytps.gui import panels
+    from pytps.gui.main_window import MainWindow
+    app = QApplication.instance() or QApplication([])
+    QMessageBox.information = staticmethod(lambda *a, **k: None)
+    QMessageBox.warning = staticmethod(lambda *a, **k: None)
+    w = MainWindow(); w.resize(1366, 768); w.show()
+
+    dlg = w.show_constraints(); app.processEvents()
+    assert dlg.tabs.tabText(1) == "Plan templates"
+    dlg.show_template("Lung (thorax), 3D conformal"); app.processEvents()
+    assert "RTOG 0617" in dlg.template.toPlainText() and dlg.tabs.currentIndex() == 1
+    dlg.close()
+
+    # a DICOM folder (CT + RT Structure Set) added as a practice case, loaded from the list
+    img, ss = phantoms.thorax()
+    folder = tmp_path / "case1"
+    dicomio.write_ct_series(str(folder), img)
+    dicomio.save_rtstruct(str(folder / "RS.dcm"), ss)
+    keep = panels.saved_cases()
+    try:
+        pp = w.patient
+        assert pp.add_case(str(folder), "Thorax test")
+        assert pp.ph.currentText() == "Case: Thorax test"
+        assert any(c["name"] == "Thorax test" for c in panels.saved_cases())
+        assert pp.load_phantom("Case: Thorax test")
+        app.processEvents()
+        st = w.state
+        assert st.image is not None and st.image.shape == img.shape and st.ss.get("PTV") is not None
+        pp.remove_case(); app.processEvents()
+        assert all(c["name"] != "Thorax test" for c in panels.saved_cases())
+        assert pp.ph.findText("Case: Thorax test") < 0
+    finally:
+        panels.save_cases(keep)
+    w.close()
