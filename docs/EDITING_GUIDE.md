@@ -86,7 +86,7 @@ The program has two layers. `pytps/core/` is the physics and data (no windows); 
 | workspaces (Patient, Contouring, Planning, Evaluation) and lower tabs | `pytps/gui/main_window.py` | `self.work.addTab`, `self.lower.addTab` |
 | colours and style of the panels | `pytps/gui/theme.py` | `apply_theme` |
 | icons of the toolbar | `pytps/gui/icons.py` | one small drawing function per icon |
-| program icon | `pytps/resources/pytps.ico` (Windows) and `pytps.png` | replace the files, same names |
+| program icon | `pytps/resources/pytps.ico` (Windows) and `pytps.png`, drawn by `tools/make_icon.py` (a linac) | change the drawing and run `python tools/make_icon.py`, or replace the two files (same names) |
 | Patient workspace: DICOM import, phantom list, CT-to-density table | `pytps/gui/panels.py` | `class PatientPanel` |
 | Contouring workspace: structure table, margin, Boolean, threshold | `pytps/gui/panels.py` | `class ContourPanel` |
 | structure types (PTV, ORGAN, …) | `pytps/core/structures.py` | `STRUCT_TYPES` |
