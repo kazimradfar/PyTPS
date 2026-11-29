@@ -65,9 +65,11 @@ def test_constraints_dvh_reader_and_beam_tick(tmp_path):
     bp = w.beams_panel; bp.refresh(); app.processEvents()
     item = bp.table.item(0, 0)
     assert item.flags() & Qt.ItemIsUserCheckable and item.checkState() == Qt.Checked
-    item.setCheckState(Qt.Unchecked); app.processEvents()
+    name = item.text()
+    item.setCheckState(Qt.Unchecked); app.processEvents()          # the table is rebuilt afterwards
     b1 = st.plan.beams[0]
-    assert b1.visible is False and b1.name == item.text()
+    assert b1.visible is False and b1.name == name
+    assert bp.table.item(0, 0).checkState() == Qt.Unchecked
     v = w.views[0]
     st.cur_beam = b1.name
     assert all(q is not b1 for q in v._beams_for_hit())
