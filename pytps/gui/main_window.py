@@ -6,7 +6,7 @@ import os
 import numpy as np
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QColor, QKeySequence, QPainter
-from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QLabel, QMainWindow, QMessageBox,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QLabel, QMainWindow, QMessageBox,
                                QPlainTextEdit, QScrollArea, QSpinBox, QSplitter, QTabWidget, QToolBar, QVBoxLayout, QWidget)
 
 from .. import DISCLAIMER, __version__
@@ -199,6 +199,10 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&File")
         self.a_import = self._act("Import DICOM folder…", lambda: (self.work.setCurrentWidget(self.patient), self.patient.choose_folder()), icons.folder(), "Ctrl+O", "Import CT and RT Structure Set from a folder")
         m.addAction(self.a_import)
+        m.addAction(self._act("Open case…", lambda: self.open_case(), icons.folder(), "Ctrl+Shift+O", "Open a case saved with PyTPS"))
+        m.addAction(self._act("Save case…", lambda: self.save_case(), icons.save(), "Ctrl+S",
+                              "Save CT, structures, plans, doses and goals in one file"))
+        m.addSeparator()
         pm = m.addMenu(icons.phantom(), "Load practice phantom")
         for n in PHANTOMS:
             pm.addAction(n, lambda n=n: self.patient.load_phantom(n))
@@ -256,8 +260,10 @@ class MainWindow(QMainWindow):
         m.addAction(self._act("Optimise (Stage 1 + 2)", lambda: (self.show_planning(3), self.opt_panel.both()), shortcut="F6"))
         dm = m.addMenu("Dose display")
         dg = QActionGroup(self)
-        for k, n in (("lines", "Isodose lines"), ("wash", "Colour wash"), ("difference", "Difference to the compared plan"), ("off", "Off")):
-            a = self._act(n, lambda _=False, k=k: self.set_dose_mode(k), checkable=True); dg.addAction(a); dm.addAction(a)
+        self.dose_acts = {}
+        for k, n in (("lines", "Isodose lines"), ("wash", "Colour wash"), ("difference", "Difference to the compared plan"),
+                     ("gamma", "Gamma map to the compared plan"), ("off", "Off")):
+            a = self._act(n, lambda _=False, k=k: self.set_dose_mode(k), checkable=True); dg.addAction(a); dm.addAction(a); self.dose_acts[k] = a
             if k == "lines":
                 a.setChecked(True)
         a = self._act("Show beams in the slices", lambda on: self.show_beams(on), checkable=True); a.setChecked(True); m.addAction(a)
@@ -447,6 +453,71 @@ class MainWindow(QMainWindow):
         s = plan_sum(next(p for p in ok_plans if p.name == a), next(p for p in ok_plans if p.name == b))
         s.name = self._unique(s.name); st.plans.append(s); self.set_plan(s)
 
+    # ------------------------------------------------------------------ whole case in one file
+    def save_case(self, path=None):
+        from ..core.casefile import save_case
+        st = self.state
+        if st.image is None:
+            QMessageBox.information(self, "Save case", "Load a phantom or a CT first."); return False
+        if not path:
+            path, _ = QFileDialog.getSaveFileName(self, "Save case", f"{st.image.patient.get('id', 'case')}.pytps", "PyTPS case (*.pytps)")
+            if not path:
+                return False
+        extra = {"source": st.source, "current": next((i for i, p in enumerate(st.plans) if p is st.plan), 0),
+                 "compare": next((i for i, p in enumerate(st.plans) if p is st.compare), None),
+                 "grid": st.engine.grid.spacing if st.engine is not None else None,
+                 "grid_setting": self.rx_panel.grid.value(), "outdated": [bool(st.dose_outdated(p)) for p in st.plans],
+                 "goals": [list(g) for g in self.evaluation.goal_list], "points": [[n, list(map(float, x))] for n, x in st.points],
+                 "cursor": list(map(float, st.cursor))}
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            save_case(path, st.image, st.ss, st.plans, st.models, extra)
+        except OSError as e:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "Save case", f"Could not write the file:\n{e}"); return False
+        QApplication.restoreOverrideCursor()
+        self._message(f"Case saved: {os.path.basename(path)}")
+        return True
+
+    def open_case(self, path=None):
+        from ..core.casefile import open_case
+        from ..core.plan import dose_key
+        st = self.state
+        if not path:
+            path, _ = QFileDialog.getOpenFileName(self, "Open case", "", "PyTPS case (*.pytps);;All files (*)")
+            if not path:
+                return False
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            img, ss, plans, models, x = open_case(path)
+        except Exception as e:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "Open case", f"Could not open the case:\n{e}"); return False
+        try:
+            st._models = models
+            st.set_case(img, ss, x.get("source") or os.path.basename(path))
+            self.evaluation.goal_list = [tuple(g) for g in x.get("goals", [])]
+            st.points = [(n, np.array(p, float)) for n, p in x.get("points", [])]
+            if plans:
+                eng = st.dose_engine(x.get("grid") or 4.0)          # the dose grid of the saved doses
+                for p, late in zip(plans, x.get("outdated", [False] * len(plans))):
+                    if p.dose is not None and len(p.dose) != len(eng.grid.pts):
+                        p.dose = None                               # cannot be placed: calculate it again
+                    if p.dose is not None:
+                        p.dose_key = None if late else dose_key(p, eng)
+                st.plans = plans
+                cur = plans[min(int(x.get("current") or 0), len(plans) - 1)]
+                self.set_plan(cur)
+                c = x.get("compare")
+                if c is not None and 0 <= c < len(plans) and plans[c] is not cur:
+                    st.compare = plans[c]; st.changed.emit("compare")
+            self.rx_panel.grid.setValue(float(x.get("grid_setting") or 4.0))
+            st.set_cursor(np.array(x.get("cursor", st.cursor), float))
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._message(f"Case opened: {os.path.basename(path)}")
+        return True
+
     def _need_dose(self):
         st = self.state
         if st.plan is None or st.plan.dose is None or st.engine is None:
@@ -505,7 +576,6 @@ class MainWindow(QMainWindow):
 
     def import_rtdose(self, path=None):
         from ..core import dicomio
-        from ..core.dose_pb import DoseEngine
         from ..core.plan import Plan
         from scipy import ndimage
         st = self.state
@@ -519,8 +589,7 @@ class MainWindow(QMainWindow):
             arr, sp, org = dicomio.load_rtdose(path)
         except Exception as e:
             QMessageBox.warning(self, "RT Dose", f"Could not read the dose: {e}"); return
-        if st.engine is None:
-            st.engine = DoseEngine(st.ss, st.models, 4.0); st.engine_version = (st.ss.version, st.density_version)
+        st.dose_engine()
         pts = st.engine.grid.pts
         c = (pts - np.asarray(org)) / np.asarray(sp)
         d = ndimage.map_coordinates(arr, [c[:, 2], c[:, 1], c[:, 0]], order=1, cval=0.0).astype(np.float32)
@@ -554,6 +623,7 @@ class MainWindow(QMainWindow):
         if k == "difference" and self.state.compare is None:
             self._message("Choose a plan in Evaluation ▸ Compare with to show the dose difference")
         self.dose_ov.mode = k
+        self.dose_acts[k].setChecked(True)
         for v in self.views[:3]:
             v.update()
 

@@ -166,7 +166,7 @@ class CPOp:
             d = ndimage.map_coordinates(cum, [(u[sel] - us[0]) / (us[1] - us[0]) if len(us) > 1 else np.zeros(sel.sum()),
                                               (v[sel] - vs[0]) / (vs[1] - vs[0]) if len(vs) > 1 else np.zeros(sel.sum()),
                                               (a[sel] - As[0]) / (As[1] - As[0])], order=1, mode="nearest")
-            k = eng.k_cal(model) * model.sc(equivalent_square(cp)) * (1000.0 / a[sel]) ** 2
+            k = eng.k_cal(model) * model.output_scale(equivalent_square(cp)) * (1000.0 / a[sel]) ** 2
             self.Pw = (k * model.P(d)).astype(np.float32); self.Sw = (k * model.S(d)).astype(np.float32)
         else:
             self.Pw = self.Sw = np.zeros(0, np.float32)
@@ -401,7 +401,8 @@ class Optimiser:
             for k, (op, F) in enumerate(zip(self.ops, Fs)):
                 G = Gs[k]
                 if self.st.smoothing > 0:
-                    lap = 4 * F - np.roll(F, 1, 0) - np.roll(F, -1, 0) - np.roll(F, 1, 1) - np.roll(F, -1, 1)
+                    E = np.pad(F, 1, mode="edge")          # neighbours; the field edge is not joined to the opposite edge
+                    lap = 4 * F - E[:-2, 1:-1] - E[2:, 1:-1] - E[1:-1, :-2] - E[1:-1, 2:]
                     G = G + self.st.smoothing * 1e-3 * lap / max(scale[k], 1e-6) * (np.abs(G).mean() + 1e-12) * 50
                 m1[k] = b1 * m1[k] + (1 - b1) * G; m2[k] = b2 * m2[k] + (1 - b2) * G * G
                 step = lr * scale[k] * (m1[k] * c1) / (np.sqrt(m2[k] * c2) + 1e-12)

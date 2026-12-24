@@ -17,6 +17,22 @@ Developed by **Kazim Radfar**, PhD student in Medical Physics.
 > weights, wedges, margins, optimisation). Its dose values are approximate: the dose model is a simple pencil beam
 > with generic beam data, least accurate in and near the lungs (user manual, section 16.2).
 
+![Four-field plan on the thorax phantom](docs/images/main_window.png)
+
+## New in version 0.3.0
+
+- **More accurate geometry and MU**: fields have exactly the jaw and MLC size, wedges tilt the isodoses by their nominal
+  angle, output follows the beam data, and conformal arcs follow the target at every gantry angle. **Doses and MU differ
+  from earlier versions** (mostly a few per cent, more for wedged fields), so recalculate plans that you compare or report.
+- **Save and open a whole case** in one file.
+- **Gamma comparison** of two plans or of an imported dose, with a gamma map.
+- **"Dose out of date"** note when a plan was changed after the calculation.
+- Many corrections in plan handling and DICOM import and export.
+
+The full list is in [ROADMAP.md](ROADMAP.md).
+
+![Gamma comparison of a plan with the same plan shifted by 5 mm](docs/images/gamma.png)
+
 ## Why PyTPS
 
 During my one-year fellowship, we students had only limited access to the clinical treatment planning
@@ -25,7 +41,7 @@ training. That experience was the idea behind PyTPS: a planning system that runs
 who have never sat at a real TPS workstation can learn how one looks and works, and practise the planning steps
 before they meet the clinical system. — Kazim Radfar
 
-## Features (version 0.2.4)
+## Features (version 0.3.0)
 
 - **Patient**: import DICOM CT, RT Structure Set (read locally; names and IDs are replaced by an anonymous
   code), practice phantoms (water, thorax, pelvis, head and neck, breast, whole body for TBI),
@@ -54,7 +70,8 @@ before they meet the clinical system. — Kazim Radfar
   (intensity levels for step-and-shoot, apertures per arc sector for VMAT) with segment-weight optimisation,
   MU and delivery-time estimate, cost history. Beams that are not optimised count as a bias dose.
 - **Plans**: several plans per patient (new, copy, rename, delete), plan sum, comparison (dashed DVH and
-  statistics side by side), dose-difference display.
+  statistics side by side), dose-difference display, gamma comparison (e.g. 3 % / 3 mm) with a gamma map.
+- **Cases**: the whole case (CT, structures, plans, doses, goals) is saved in one `.pytps` file and opened again later.
 - **Evaluation**: DVH (read V at any dose, e.g. V20, for every structure; volume in % or cc), dose statistics per structure (min, mean, max, D98, D95, D50, D2, V95%), clinical goals with
   pass/fail, point doses, beam MU and SSD, dose profile along a line, PDF plan report.
 - **Constraints** (menu bar): organ-at-risk dose constraints (QUANTEC and common practice), added as clinical goals
@@ -145,6 +162,7 @@ command `pytps`). The Windows program contains Python and all packages, so nothi
 | Move one field | drag its isocentre cross (Ctrl: all fields with that isocentre) |
 | Rotate | drag the handles: ● gantry (transverse), ◆ collimator (view facing the beam), ▲ couch (coronal); Shift: 5° steps; or the Gantry dial and Collimator / Couch boxes in the Beams tab |
 | Undo / redo | Ctrl + Z / Ctrl + Y |
+| Save / open case | Ctrl + S / Ctrl + Shift + O |
 | Calculate dose | F5 |
 | Optimise (Stage 1 + 2) | F6 |
 

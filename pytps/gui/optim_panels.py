@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
                                QHeaderView, QLabel, QMessageBox, QProgressDialog, QPushButton, QSpinBox, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ..core.dose_pb import DoseEngine
 from ..core.optimise import COST_HELP, COST_TYPES, Cost, Optimiser, OptSettings, default_costs
 from ..core.plan import calculate
 from .planning import ensure_plan
@@ -140,6 +139,7 @@ class OptimisationPanel(QWidget):
         super().__init__(parent)
         self.state = state
         self.opt = None
+        self._opt_key = None
         lay = QVBoxLayout(self)
         g = QGroupBox("Settings"); f = QFormLayout(g)
         self.it1 = QSpinBox(); self.it1.setRange(10, 1000); self.it1.setValue(120)
@@ -197,13 +197,18 @@ class OptimisationPanel(QWidget):
             QMessageBox.information(self, "Optimisation", "Add cost functions in IMRT Constraints."); return None
         big = max(b - a for a, b in st.image.extent())
         grid = getattr(st, "grid_mm", None) or (4.0 if big < 600 else 6.0 if big < 800 else 8.0)
-        if st.engine is None or st.engine_version != (st.ss.version, st.density_version):
-            st.engine = DoseEngine(st.ss, st.models, grid); st.engine_version = (st.ss.version, st.density_version); p.beam_dose.clear()
+        st.dose_engine(None if st.engine is not None else grid)
         # fixed beams need their dose first (bias)
         fixed = [b.name for b in p.beams if b.mlc_mode != "optimised" and b.name not in p.beam_dose]
         if fixed:
             calculate(p, st.engine, only=fixed)
         return p, costs
+
+    @staticmethod
+    def _geometry(p, eng):
+        return (id(p), id(eng), p.rx.dose, p.rx.fractions, p.rx.target) + tuple(
+            (b.name, b.energy, b.kind, b.mlc_mode, b.gantry, b.arc_stop, b.arc_dir, b.collimator, b.couch, b.x1, b.x2, b.y1, b.y2,
+             b.orientation, b.wedge.angle, tuple(np.round(b.iso, 2))) for b in p.beams)
 
     def _run(self, stages):
         st = self.state
@@ -225,12 +230,14 @@ class OptimisationPanel(QWidget):
             QApplication.processEvents()
             return not dlg.wasCanceled()
         try:
-            if "1" in stages or self.opt is None:
+            geo = self._geometry(p, st.engine)
+            if "1" in stages or self.opt is None or self._opt_key != geo:      # Stage 2 needs a Stage 1 of the same beams
+                self._opt_key = geo
                 self.opt = Optimiser(p, st.engine, costs, sett, prog)
                 self.opt.stage1()
             else:
+                sett.history = list(self.opt.st.history)
                 self.opt.st = sett; self.opt.progress = prog
-                sett.history = list(self.opt.st.history) if self.opt.st.history else []
             if "2" in stages:
                 dlg.setLabelText("Stage 2 · sequencing…")
                 if not self.opt.stage2():

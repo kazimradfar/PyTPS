@@ -64,6 +64,29 @@ class BeamModel:
         fs = sorted(self.head_scatter)
         return float(np.interp(side, fs, [self.head_scatter[f] for f in fs]))
 
+    def output_scale(self, side):
+        """Head scatter for the dose engine: Sc times a small correction (a few per cent), so that the calculated
+        output at dmax is the output factor of the beam data for every field size in the table."""
+        if not self.output:
+            return self.sc(side)
+        ref = self.P(self.dmax) + self.S(self.dmax) * self.scatter_fraction(100)
+        fs = sorted(self.output)
+        corr = [self.output[f] / self.sc(f) * ref / (self.P(self.dmax) + self.S(self.dmax) * self.scatter_fraction(f)) for f in fs]
+        return self.sc(side) * float(np.interp(side, fs, corr))
+
+    def wedge_factor(self, angle, default=1.0):
+        """Wedge transmission on the axis; angles between the table entries are interpolated."""
+        if not self.wedge_factors:
+            return default
+        a = sorted(self.wedge_factors)
+        return float(np.interp(angle, [0] + a, [1.0] + [self.wedge_factors[q] for q in a]))
+
+    def key(self):
+        """All values that the dose depends on (to notice a changed model)."""
+        tab = lambda t: tuple(sorted((float(k), float(v)) for k, v in t.items()))
+        return (self.calibration, self.mu_p, self.dmax, self.surf, self.bu, self.s_max, self.s_grow, self.mu_s, self.lam,
+                self.sigma, self.leaf_t, self.jaw_t, tab(self.output), tab(self.head_scatter), tab(self.wedge_factors))
+
     def fit(self):
         """Fit the model parameters to the PDD data (all field sizes) and output factors."""
         sizes = sorted(self.pdd)

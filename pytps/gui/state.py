@@ -9,7 +9,7 @@ WL_PRESETS = {"Soft tissue": (40, 400), "Lung": (-600, 1500), "Bone": (300, 1500
 
 
 class AppState(QObject):
-    changed = Signal(str)        # "image", "structures", "cursor", "window", "tool", "view", "plan", "dose"
+    changed = Signal(str)        # "image", "structures", "cursor", "window", "tool", "view", "plan", "dose", "rx"
     message = Signal(str)
 
     def __init__(self):
@@ -26,6 +26,7 @@ class AppState(QObject):
         self.plan = None
         self.plans = []                      # all plans of this patient
         self.compare = None                  # plan compared with the current one (Evaluation)
+        self.gamma = None                    # gamma values of the last comparison (see gamma_values)
         self.points = []                     # (name, xyz) points of interest
         self.engine = None                   # dose engine (built on the first calculation)
         self.engine_version = None
@@ -47,6 +48,39 @@ class AppState(QObject):
         if what == "density":
             self.density_version += 1
 
+    # ------------------------------------------------------------------ dose engine
+    def dose_engine(self, grid_mm=None):
+        """The dose engine for the present structures, densities, beam model and dose grid. When it has to be rebuilt,
+        the stored beam doses of every plan are dropped and total doses are moved to the new grid."""
+        from ..core.dose_pb import DoseEngine
+        from ..core.plan import transfer_dose
+        ver, old = (self.ss.version, self.density_version), self.engine
+        grid_mm = grid_mm or (old.grid.spacing if old is not None else 4.0)
+        if old is None or self.engine_version != ver or abs(old.grid.spacing - grid_mm) > 1e-6:
+            self.engine, self.engine_version = DoseEngine(self.ss, self.models, grid_mm), ver
+            new = self.engine.grid
+            same = old is not None and old.grid.shape == new.shape and np.array_equal(old.grid.inside, new.inside)
+            for p in self.plans:
+                p.beam_dose.clear()
+                if p.dose is not None and not same:
+                    p.dose = transfer_dose(p.dose, old.grid, new) if old is not None and len(p.dose) == len(old.grid.pts) else None
+                    p.version += 1
+        self.engine.models = self.models
+        return self.engine
+
+    def gamma_key(self):
+        p, c = self.plan, self.compare
+        return None if p is None or c is None else (id(p), p.version, id(c), c.version)
+
+    def gamma_values(self):
+        """Gamma values of the present plan and compared plan, or None if they were not calculated."""
+        return self.gamma[1] if self.gamma is not None and self.gamma[0] == self.gamma_key() else None
+
+    def dose_outdated(self, plan=None):
+        """True when the plan was changed after its dose was calculated."""
+        from ..core.plan import dose_outdated
+        return dose_outdated(plan or self.plan, self.engine)
+
     # ------------------------------------------------------------------ data
     def set_case(self, image, ss, source=""):
         self.image, self.ss, self.source = image, ss, source
@@ -59,7 +93,7 @@ class AppState(QObject):
             self.cursor = np.array([(a + b) / 2 for a, b in ext])
         self.active = tgt.name if tgt else (ss.structures[0].name if ss.structures else None)
         self.undo_stack.clear(); self.redo_stack.clear()
-        self.plan = None; self.plans = []; self.compare = None; self.points = []; self.engine = None; self.engine_version = None; self.cur_beam = None; self.cp_index = 0
+        self.plan = None; self.plans = []; self.compare = None; self.gamma = None; self.points = []; self.engine = None; self.engine_version = None; self.cur_beam = None; self.cp_index = 0
         self.changed.emit("image")
 
     def set_cursor(self, p):

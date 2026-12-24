@@ -91,12 +91,27 @@ def load_ct(files: list[str], max_voxels=40e6, progress=None) -> Image3D:
         raise ValueError("Oblique CT series are not supported (ImageOrientationPatient is not axial)")
     slices.sort(key=lambda d: float(d.ImagePositionPatient[2]))
     zs = np.array([float(d.ImagePositionPatient[2]) for d in slices])
-    dz = float(np.median(np.diff(zs))) if len(zs) > 1 else float(getattr(slices[0], "SliceThickness", 3.0))
+    notes = []
+    keep = np.r_[True, np.diff(zs) > 0.01]                   # the same position twice (a copied file): use one of them
+    if not keep.all():
+        notes.append(f"{int((~keep).sum())} CT slice(s) with a repeated position were left out")
+        slices, zs = [d for d, q in zip(slices, keep) if q], zs[keep]
+    if len({(int(d.Rows), int(d.Columns)) for d in slices}) > 1:
+        raise ValueError("The images of this CT series have different sizes")
+    dz = float(np.median(np.diff(zs))) if len(zs) > 1 else float(getattr(slices[0], "SliceThickness", None) or 3.0)
     ps = [float(v) for v in slices[0].PixelSpacing]          # [row spacing (y), column spacing (x)]
     arr = np.empty((len(slices), int(slices[0].Rows), int(slices[0].Columns)), np.float32)
     for k, d in enumerate(slices):
         a = d.pixel_array.astype(np.float32) * float(getattr(d, "RescaleSlope", 1)) + float(getattr(d, "RescaleIntercept", 0))
         arr[k] = a
+    if len(zs) > 2 and np.abs(np.diff(zs) - dz).max() > max(0.05, 0.02 * dz):
+        # missing slices or a changing slice distance: interpolate to equal distances, so that no anatomy is shifted
+        new = zs[0] + dz * np.arange(int(round((zs[-1] - zs[0]) / dz)) + 1)
+        i1 = np.clip(np.searchsorted(zs, new, side="right"), 1, len(zs) - 1); i0 = i1 - 1
+        t = np.clip((new - zs[i0]) / (zs[i1] - zs[i0]), 0, 1).astype(np.float32)[:, None, None]
+        arr = arr[i0] * (1 - t) + arr[i1] * t
+        notes.append(f"The CT slices are not equally spaced (slices may be missing): interpolated to {dz:.2f} mm, "
+                     f"largest gap {np.diff(zs).max():.1f} mm")
     # flipped row / column directions (iop = -1) are turned back to +x / +y
     x0, y0 = float(slices[0].ImagePositionPatient[0]), float(slices[0].ImagePositionPatient[1])
     if iop[0] < 0:
@@ -111,6 +126,7 @@ def load_ct(files: list[str], max_voxels=40e6, progress=None) -> Image3D:
     if arr.size > max_voxels:
         f = (arr.size / max_voxels) ** (1 / 3)
         img = img.resampled(tuple(s * f for s in img.spacing))
+    img.notes = notes
     return img
 
 
@@ -158,7 +174,18 @@ def load_rtdose(path: str):
         arr = arr[None]
     off = np.array(getattr(ds, "GridFrameOffsetVector", [0]), float)
     ipp = np.array(ds.ImagePositionPatient, float)
+    if str(getattr(ds, "DoseUnits", "GY")).upper() != "GY":
+        raise ValueError("this RT Dose holds relative dose; a dose in Gy is needed")
+    # the offsets are relative to the first plane (0, 3, 6 ...) or, also allowed in DICOM, z positions
+    off = off - off[0]
     ps = [float(v) for v in ds.PixelSpacing]
+    iop = np.array(getattr(ds, "ImageOrientationPatient", [1, 0, 0, 0, 1, 0]), float)
+    if not np.allclose(np.abs(iop), [1, 0, 0, 0, 1, 0], atol=1e-3):
+        raise ValueError("oblique dose grids are not supported")
+    if iop[0] < 0:
+        arr = arr[:, :, ::-1]; ipp[0] -= ps[1] * (arr.shape[2] - 1)
+    if iop[4] < 0:
+        arr = arr[:, ::-1, :]; ipp[1] -= ps[0] * (arr.shape[1] - 1)
     dz = float(np.median(np.diff(off))) if len(off) > 1 else 1.0
     if dz < 0:
         arr, off, dz = arr[::-1], off[::-1], -dz
@@ -295,6 +322,8 @@ def save_rtplan(path: str, plan, img):
         seq, cum = [], 0.0
         pairs = [(c, c) for c in cps] if b.kind != "ARC" else [(c,) for c in cps]
         total_w = sum(c.weight for c in cps) or 1.0
+        # PyTPS angles are the middle of each arc interval, DICOM control points are its borders
+        border = [b.gantry] + [(p_.gantry + ((c.gantry - p_.gantry + 180) % 360 - 180) / 2) % 360 for p_, c in zip(cps, cps[1:])]
         for k, grp in enumerate(pairs):
             for r, c in enumerate(grp):
                 cpd = Dataset(); cpd.ControlPointIndex = len(seq)
@@ -303,7 +332,7 @@ def save_rtplan(path: str, plan, img):
                     cpd.BeamLimitingDeviceAngle = f"{c.collimator:.1f}"; cpd.BeamLimitingDeviceRotationDirection = "NONE"
                     cpd.PatientSupportAngle = f"{c.couch:.1f}"; cpd.PatientSupportRotationDirection = "NONE"
                     cpd.IsocenterPosition = [f"{v:.2f}" for v in b.iso]
-                cpd.GantryAngle = f"{c.gantry:.2f}"
+                cpd.GantryAngle = f"{border[k] if b.kind == 'ARC' else c.gantry:.2f}"
                 pos = []
                 for t, vals in (("ASYMX", [c.x1, c.x2]), ("ASYMY", [c.y1, c.y2])):
                     dp = Dataset(); dp.RTBeamLimitingDeviceType = t; dp.LeafJawPositions = [f"{v:.1f}" for v in vals]; pos.append(dp)
@@ -379,8 +408,11 @@ def load_rtplan(path: str, energies=("6X", "10X")):
                 elif "MLC" in t:
                     n = len(v) // 2; L, R = np.array(v[:n]), np.array(v[n:])
                     if bounds is not None and len(bounds) == n + 1:
-                        cen = 0.5 * (bounds[1:] + bounds[:-1])
-                        L, R = np.interp(LEAF_CENTRES, cen, L, left=0, right=0), np.interp(LEAF_CENTRES, cen, R, left=0, right=0)
+                        # each PyTPS leaf takes the position of the leaf that covers it (closed outside the bank)
+                        q = np.searchsorted(bounds, LEAF_CENTRES, side="right") - 1
+                        ok = (q >= 0) & (q < n)
+                        q = np.clip(q, 0, n - 1)
+                        L, R = np.where(ok, L[q], 0.0), np.where(ok, R[q], 0.0)
                     state["mlc"] = (L, R)
             wcum = float(getattr(c, "CumulativeMetersetWeight", state["w"]))
             dw = wcum - state["w"]; state["w"] = wcum

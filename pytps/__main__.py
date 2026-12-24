@@ -9,12 +9,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="pytps", description="PyTPS - educational treatment planning (not for clinical use)")
     ap.add_argument("--phantom", help="load a practice phantom at start, e.g. 'Thorax (lung tumour)'")
     ap.add_argument("--dicom", help="folder with DICOM CT (and RT Structure Set) to load at start")
+    ap.add_argument("--open", dest="case", default="", help="open a case saved with PyTPS (.pytps)")
     ap.add_argument("--layout", choices=["4", "1+3", "1"], default="4")
     ap.add_argument("--workspace", default="", help="workspace tab to show (Patient, Contouring, Planning, Evaluation)")
     ap.add_argument("--tool", default="", help="toolbar tool to select")
     ap.add_argument("--size", default="1500x900", help="window size WxH")
     ap.add_argument("--demo-plan", default="", help="add demo beams and calculate, e.g. '0,90,180,270' (gantry angles)")
-    ap.add_argument("--dose-mode", default="lines", choices=["lines", "wash", "difference", "off"])
+    ap.add_argument("--dose-mode", default="lines", choices=["lines", "wash", "difference", "gamma", "off"])
     ap.add_argument("--optimise", type=int, default=0, help="with --demo-plan: optimise the beams (Stage 1 iterations)")
     ap.add_argument("--arc", action="store_true", help="with --demo-plan: use one arc instead of static fields")
     ap.add_argument("--guide-tbi", action="store_true", help="open the VMAT-TBI guided exercise and do all steps (demo)")
@@ -55,6 +56,8 @@ def main(argv=None):
     if a.dicom:
         w.patient.choose_folder(a.dicom)
         w.patient.load_selected()
+    if a.case:
+        w.open_case(a.case)
     if a.demo_plan and w.state.image is not None:
         from .gui.planning import demo_beams
         demo_beams(w.state, [float(g) for g in a.demo_plan.split(",")])
