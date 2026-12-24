@@ -23,6 +23,7 @@ class Image3D:
     patient: dict = field(default_factory=dict)   # anonymised identifiers and description
     orientation: str = "HFS"               # patient position at CT (HFS, FFS, HFP, FFP)
     ct_to_red: list = field(default_factory=lambda: list(DEFAULT_CT_TO_RED))
+    notes: list = field(default_factory=list)      # remarks of the import (e.g. missing slices)
 
     @property
     def shape(self):

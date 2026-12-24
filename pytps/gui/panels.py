@@ -147,6 +147,10 @@ class PatientPanel(QWidget):
         finally:
             dlg.close()
         self.state.set_case(img, ss, source)
+        for n in img.notes:
+            self.state.message.emit(n)
+        if img.notes:
+            QMessageBox.information(self, "Import", "\n".join(img.notes))
         return True
 
     # ------------------------------------------------------------------ practice phantoms and DICOM cases

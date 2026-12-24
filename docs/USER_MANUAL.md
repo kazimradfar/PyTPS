@@ -1,6 +1,6 @@
 # PyTPS User Manual
 
-**PyTPS 0.2.4 · educational radiotherapy treatment planning system**
+**PyTPS 0.3.0 · educational radiotherapy treatment planning system**
 
 Developed by **Kazim Radfar**, PhD student in Medical Physics.
 Open source under the MIT licence. Source code: https://github.com/kazimradfar/PyTPS
@@ -123,13 +123,14 @@ the command `pytps`.
 |---|---|
 | `--phantom NAME` | load a practice phantom, e.g. `"Thorax (lung tumour)"` |
 | `--dicom FOLDER` | load the CT and structures of a DICOM folder |
+| `--open FILE` | open a case saved with PyTPS (`.pytps`) |
 | `--layout 4`, `1+3`, `1` | view layout at start |
 | `--main-view NAME` | main view: Transverse, Coronal, Sagittal, BEV, 3D or Room |
 | `--workspace NAME` | Patient, Contouring, Planning or Evaluation |
 | `--demo-plan ANGLES` | add static beams at these gantry angles and calculate, e.g. `0,90,180,270` |
 | `--arc` | with `--demo-plan`: one arc instead of static beams |
 | `--optimise N` | with `--demo-plan`: optimise with N Stage 1 iterations |
-| `--dose-mode MODE` | lines, wash, difference or off |
+| `--dose-mode MODE` | lines, wash, difference, gamma or off |
 | `--guide-tbi` | open the VMAT-TBI exercise and do its steps (demonstration) |
 | `--size WxH` | window size, e.g. `1600x900` |
 | `--self-test FILE` | short automatic check of the installation; writes a JSON report |
@@ -160,7 +161,7 @@ and the other views follow.
 
 ### 4.1 Menus
 
-- **File**: import DICOM folder (Ctrl + O), load practice phantom, export RT Structure Set (Ctrl + E),
+- **File**: import DICOM folder (Ctrl + O), open case (Ctrl + Shift + O), save case (Ctrl + S), load practice phantom, export RT Structure Set (Ctrl + E),
   **Export image / data** (main view image, window image, DVH image and CSV, statistics CSV, dose profile image and CSV), exit.
 - **Edit**: undo (Ctrl + Z) and redo (Ctrl + Y) of contouring steps.
 - **View**: layouts, **Main view**, dose colour bar / isodose legend, window/level presets, reset zoom (Ctrl + 0).
@@ -220,6 +221,8 @@ Notes:
 
 - The CT must be axial. Oblique or tilted series are refused.
 - Very large series (more than about 40 million voxels) are resampled to a coarser grid to save memory.
+- When slices are missing or not equally spaced, PyTPS interpolates them to equal distances and says so. Repeated slices are
+  left out.
 - The patient position (HFS, FFS, HFP, FFP) is read from the CT and used for the beam geometry.
 - RT Plan and RT Dose files are imported from the **Plans** menu after the CT (chapter 15).
 
@@ -328,7 +331,7 @@ Below the table:
   Only the selected beam gets the new isocentre; tick **All beams** to give it to every beam of the plan. A new beam starts at the
   isocentre of the selected beam.
 - **Gantry** dial, **Collimator** and **Couch** angles of the selected beam (mouse wheel, arrows or typing).
-- **MLC fits to** and **MLC margin** for conformal leaves.
+- **MLC fits to** and **MLC margin** for conformal leaves. In an arc the leaves are fitted again at every control point.
 - **Wedge thick end**, **Arc direction** (CW / CCW), **Control point spacing** of arcs.
 - **Patient position** (HFS, FFS, HFP, FFP) and the **SSD** on the central axis.
 
@@ -397,8 +400,13 @@ collisions (PyTPS does not check collisions). Drag to rotate, wheel to zoom.
 | Prescription isodose | e.g. 95 %: the chosen point or volume receives this percentage of the dose |
 | Dose grid | voxel size of the dose calculation (2–10 mm); 4 mm is a good default, 6–8 mm for long bodies |
 
+What you type here belongs to the current plan at once; each plan has its own prescription.
+
 Press **Calculate dose** (F5). PyTPS calculates the dose per MU of each beam, scales the MU so that the prescription
 is met with the given beam weights, and updates all views, the DVH and the statistics.
+
+When the plan is changed after the calculation (a beam, the prescription, a density, the beam data), the old dose stays
+visible with the note **Dose out of date** in the views, the DVH, the Evaluation workspace and the PDF report. Press F5.
 
 ### 9.2 Monitor units
 
@@ -408,12 +416,13 @@ inverse-square factor. The MU per fraction are shown in the beam table and in th
 
 ## 10. Dose display
 
-**Planning ▸ Dose display** offers four modes:
+**Planning ▸ Dose display** offers five modes:
 
 - **Isodose lines**: 107, 105, 100, 95, 90, 80, 70, 50 and 30 % of the prescription.
 - **Colour wash**: coloured bands between the same levels.
 - **Difference to the compared plan**: red where the current plan is hotter, blue where it is colder (±10 % of the
   prescription); choose the compared plan in **Evaluation ▸ Compare with**.
+- **Gamma map to the compared plan**: green where gamma is 1 or less, orange to red above (see 13.3).
 - **Off**.
 
 In every slice view a **colour bar** (wash) or **isodose legend** (lines) is shown at the top right, with each level in
@@ -510,6 +519,10 @@ each isocentre, so cold or hot junctions between fields are easy to see. Right-c
 
 - **Statistics** per structure: volume (cc), min, mean, max, D98, D95, D50, D2 and V95 % of the prescription.
 - **Compare with**: choose a second plan (or an imported RT Dose); its values appear side by side and its DVH dashed.
+- **Gamma**: choose the criterion (e.g. 3 % / 3 mm) and press **Calculate**. For each point of the compared plan
+  (reference) PyTPS looks in the neighbourhood for the dose of the current plan; gamma ≤ 1 passes (Low et al., Med Phys
+  1998;25:656–661). The per cent value refers to the prescription (global gamma), points below 10 % of the prescription are
+  left out, and values above 1.5 are shown as 1.5.
 - **Clinical goals**: add goals such as *PTV V95 % ≥ 95 %* or *Rectum D2 ≤ 70 Gy* (Dmean, Dmax, Dmin, Dx, Vx);
   each goal shows pass or fail for the plan and the compared plan.
 - **Point doses**: add a point at the crosshair; the table shows its coordinates and dose.
@@ -546,6 +559,11 @@ A patient can have several plans (**Plans** menu and the plan list in the toolba
 - **New plan**, **Copy plan** (to try a variation), **Rename plan**, **Delete plan**.
 - **Plan sum**: a new plan with the summed dose of two plans on the same dose grid (e.g. phase 1 + boost).
 - The current plan is selected in the toolbar list; the compared plan in Evaluation ▸ Compare with.
+
+**Save the whole case.** **File ▸ Save case** (Ctrl + S) writes the CT, structures, densities, all plans with their doses,
+the beam data, clinical goals and points into one `.pytps` file; **File ▸ Open case** (Ctrl + Shift + O) brings everything
+back. PyTPS does not ask before closing, so save your work first. The file contains the CT images (under the anonymous
+code): treat a case made from patient images like the images themselves.
 
 ## 15. Export, reports and DICOM RT
 
@@ -603,7 +621,15 @@ For each beam or control point:
 2. it is convolved with a narrow Gaussian kernel (penumbra) and a broad exponential kernel (phantom scatter);
 3. the radiological depth along each divergent ray is traced through the electron-density volume;
 4. dose = k · MU · Sc · inverse-square factor · [P(d) · primary fluence + S(d) · scatter fluence],
-   where P(d) and S(d) are depth functions fitted to the beam data.
+   where P(d) and S(d) are depth functions fitted to the beam data. Sc includes a small correction (a few per cent), so that
+   open square fields give the output factors of the beam data.
+
+Jaws and leaves act at their exact position. A wedge multiplies the fluence by an exponential; its slope is set so that the
+isodose at 10 cm depth of a 10 × 10 cm field is tilted by the wedge angle.
+
+These points are tested automatically in water: field width (50 % dose) within 0.6 mm of the jaw setting, wedge angle
+within 1°, output factors within 0.6 %, depth dose within 2 % of the beam data. This shows that PyTPS follows its own
+generic data; it is not a validation against measurements.
 
 Heterogeneities change only the radiological depth, not the lateral scatter. Therefore the dose in and behind lung
 is less accurate than with convolution/superposition or Monte Carlo algorithms used in clinical systems.
@@ -664,6 +690,7 @@ sector (Optimisation tab) are needed so that little coverage is lost in Stage 2?
 | Key | Action |
 |---|---|
 | Ctrl + O | import DICOM folder |
+| Ctrl + S / Ctrl + Shift + O | save case / open case |
 | Ctrl + E | export RT Structure Set |
 | Ctrl + P / Ctrl + Shift + P | save window / main view as image |
 | Ctrl + Z / Ctrl + Y | undo / redo |
@@ -706,6 +733,7 @@ sector (Optimisation tab) are needed so that little coverage is lost in Stage 2?
 | `can't open file 'run_pytps.py'` | start it in the `PyTPS` folder: `cd PyTPS`, then `python run_pytps.py` |
 | no module named PySide6 / pydicom | `python -m pip install -r requirements.txt` in the `PyTPS` folder |
 | the CT is refused (oblique) | PyTPS reads axial CTs only; reconstruct the series axially |
+| *Dose out of date* | the plan was changed after the calculation: press F5 |
 | DVH empty | calculate the dose (F5); make sure the structure is visible |
 | *Calculate the dose first* when exporting | the current plan has no dose yet |
 | difference display shows nothing | choose a plan in Evaluation ▸ Compare with |
@@ -750,7 +778,7 @@ PyTPS was developed by **Kazim Radfar**, PhD student in Medical Physics, for the
 It is released under the MIT licence (see the file `LICENSE`): you may use, copy, modify and share it, also in
 courses, as long as the copyright notice is kept. There is no warranty of any kind.
 
-Please cite it as: *Radfar K. PyTPS: an educational radiotherapy treatment planning system (version 0.2.4).
+Please cite it as: *Radfar K. PyTPS: an educational radiotherapy treatment planning system (version 0.3.0).
 https://github.com/kazimradfar/PyTPS*
 
 Bug reports and suggestions are welcome as GitHub issues in the repository.

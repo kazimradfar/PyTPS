@@ -74,6 +74,8 @@ class Beam:
     orientation: str = "HFS"
     visible: bool = True
     cps: list = field(default_factory=list)            # optimised / sequenced control points
+    arc_left: np.ndarray | None = None                  # conformal arc: leaf positions per control point (n, 80)
+    arc_right: np.ndarray | None = None
 
     # ------------------------------------------------------------------ geometry
     def arc_span(self):
@@ -92,7 +94,10 @@ class Beam:
         if self.cps:
             return self.cps
         ang = self.angles()
-        return [ControlPoint(g, self.collimator, self.couch, self.x1, self.x2, self.y1, self.y2, self.left, self.right, 1.0 / len(ang)) for g in ang]
+        L, R = [self.left] * len(ang), [self.right] * len(ang)
+        if self.kind == "ARC" and self.mlc_mode == "conformal" and self.arc_left is not None and len(self.arc_left) == len(ang):
+            L, R = self.arc_left, self.arc_right
+        return [ControlPoint(g, self.collimator, self.couch, self.x1, self.x2, self.y1, self.y2, l, r, 1.0 / len(ang)) for g, l, r in zip(ang, L, R)]
 
     def copy(self, name=None):
         b = copy.deepcopy(self)
@@ -151,6 +156,8 @@ def opposing(beam: Beam) -> Beam:
     b = beam.copy(beam.name + "_opp")
     b.gantry = (beam.gantry + 180) % 360
     b.collimator = (360 - beam.collimator) % 360
+    b.arc_stop = (beam.arc_stop + 180) % 360
+    b.cps = []; b.arc_left = b.arc_right = None          # these belong to the angles of the first beam
     b.x1, b.x2 = -beam.x2, -beam.x1
     if beam.left is not None:
         b.left, b.right = -beam.right.copy(), -beam.left.copy()

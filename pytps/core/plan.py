@@ -1,6 +1,7 @@
 """Treatment plan: beams, prescription, MU normalisation, total dose and DVH."""
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -33,6 +34,7 @@ class Plan:
     version: int = 0
     costs: list = field(default_factory=list)          # IMRT cost functions of this plan
     kind: str = "plan"                                 # plan, sum (plan sum), imported (RT Dose)
+    dose_key: tuple | None = None                      # what the dose was calculated for (see dose_outdated)
 
     def beam(self, name):
         return next((b for b in self.beams if b.name == name), None)
@@ -60,8 +62,10 @@ def prepare_mlc(plan: Plan, eng: DoseEngine):
         k, j, i = np.nonzero(s.mask)
         step = max(1, len(k) // 40000)
         pts = ss.image.index_to_world(np.column_stack([i[::step], j[::step], k[::step]]))
-        cp = b.control_points()[0]
-        b.left, b.right = conformal_leaves(Frame(cp, b.iso, b.orientation), pts, b.mlc_margin, b.x1, b.x2, b.y1, b.y2)
+        fit = [conformal_leaves(Frame(cp, b.iso, b.orientation), pts, b.mlc_margin, b.x1, b.x2, b.y1, b.y2) for cp in b.control_points()]
+        b.left, b.right = fit[0]
+        if b.kind == "ARC":                              # the leaves follow the target at every gantry angle
+            b.arc_left, b.arc_right = np.array([f[0] for f in fit]), np.array([f[1] for f in fit])
 
 
 def calculate(plan: Plan, eng: DoseEngine, progress=None, only=None):
@@ -76,6 +80,59 @@ def calculate(plan: Plan, eng: DoseEngine, progress=None, only=None):
         if plan.beam(k) is None:
             del plan.beam_dose[k]
     normalise(plan, eng)
+
+
+def _mask_code(ss, name):
+    """Checksum of a structure's voxels, kept until the structure set changes."""
+    s = ss.get(name)
+    if s is None:
+        return None
+    cache = ss.__dict__.setdefault("_codes", {})
+    if cache.get(name, (None,))[0] != (ss.version, id(s.mask)):
+        cache[name] = ((ss.version, id(s.mask)), zlib.crc32(np.packbits(s.mask).tobytes()))
+    return cache[name][1]
+
+
+def dose_key(plan: Plan, eng: DoseEngine):
+    """Everything the dose of a plan depends on: beams, prescription, beam model, density and the structures in use."""
+    ss, rx = eng.ss, plan.rx
+    num = lambda *v: tuple(round(float(x), 4) for x in v)
+    beams, used = [], {s.name for s in ss.structures if s.density is not None}
+    ext = ss.external()
+    if ext is not None:
+        used.add(ext.name)
+    if rx.method not in ("isocentre", "point"):
+        used.add(rx.target)
+    for b in plan.beams:
+        k = [b.energy, b.kind, b.orientation, b.mlc_mode, b.wedge.angle, b.wedge.direction if b.wedge.angle else "",
+             num(b.gantry, b.collimator, b.couch, b.x1, b.x2, b.y1, b.y2, b.weight, *b.iso), len(b.cps)]
+        if b.kind == "ARC":
+            k += [b.arc_dir, num(b.arc_stop, b.cp_spacing)]
+        if b.mlc_mode == "conformal":
+            tgt = b.mlc_target or rx.target
+            used.add(tgt); k += [tgt, num(b.mlc_margin)]
+        elif b.left is not None and not b.cps:
+            k.append(num(*b.left, *b.right))
+        beams.append(tuple(k))
+    return (tuple(beams), num(rx.dose, rx.fractions, rx.percent), rx.target, rx.method,
+            None if rx.point is None else num(*rx.point),
+            tuple((n, _mask_code(ss, n), getattr(ss.get(n), "density", None)) for n in sorted(used)),
+            tuple(num(*q) for q in ss.image.ct_to_red),
+            tuple(eng.models[e].key() for e in sorted({b.energy for b in plan.beams}) if e in eng.models))
+
+
+def dose_outdated(plan: Plan | None, eng: DoseEngine | None) -> bool:
+    """True when the plan was changed after its dose was calculated (a beam moved, a new prescription, ...)."""
+    if plan is None or eng is None or plan.dose is None or plan.kind != "plan":
+        return False
+    return plan.dose_key != dose_key(plan, eng)
+
+
+def transfer_dose(dose, old, new):
+    """Dose of the points of one dose grid, interpolated at the points of another one."""
+    from scipy import ndimage
+    c = (new.pts - old.origin) / old.spacing
+    return ndimage.map_coordinates(old.to_volume(dose, extend=True), [c[:, 2], c[:, 1], c[:, 0]], order=1, mode="nearest").astype(np.float32)
 
 
 def _target_points(plan: Plan, eng: DoseEngine):
@@ -94,7 +151,7 @@ def normalise(plan: Plan, eng: DoseEngine):
     """MU of each beam: relative weights are kept, the sum is scaled to meet the prescription."""
     beams = [b for b in plan.beams if b.name in plan.beam_dose and b.weight > 0]
     if not beams:
-        plan.dose = None; return
+        plan.dose = None; plan.dose_key = None; return
     rx = plan.rx
     want_cgy = rx.per_fraction * 100 * 100.0 / rx.percent
     # dose per unit weight at the normalisation point / volume
@@ -119,6 +176,8 @@ def normalise(plan: Plan, eng: DoseEngine):
     for b in beams:
         tot += plan.beam_dose[b.name] * b.mu
     plan.dose = tot * rx.fractions / 100.0
+    # a beam that still has to be calculated is missing in the sum: such a dose is never "up to date"
+    plan.dose_key = dose_key(plan, eng) if len(beams) == sum(b.weight > 0 for b in plan.beams) else None
     plan.version += 1
 
 

@@ -112,6 +112,8 @@ class DVHWidget(_PlotMenu, QWidget):
     def _changed(self, w):
         if w in ("dose", "structures", "image", "plans", "compare"):
             self.recompute()
+        elif w in ("plan", "rx"):
+            self.update()                               # out-of-date note, prescription line
 
     def recompute(self):
         st = self.state
@@ -178,6 +180,7 @@ def draw_dvh(p, rect, state, curves, cmp_curves, read=None, cc=False):
         p.setPen(QColor(120, 130, 145)); p.drawText(rect, Qt.AlignCenter, "DVH: calculate the dose (Planning ▸ Prescription ▸ Calculate dose)")
         return None
     rx = state.plan.rx.dose
+    old = state.dose_outdated()
     allc = list(curves.values()) + list(cmp_curves.values())
     dmax = max(max(d["max"] for _, d in allc), rx) * 1.08
     vtop = max(d["cc"] for _, d in allc) * 1.05 if cc else 100.0
@@ -232,6 +235,8 @@ def draw_dvh(p, rect, state, curves, cmp_curves, read=None, cc=False):
         p.setPen(c); p.drawText(QPointF(R + 10, ly), txt); ly += 15
     if cmp_curves and state.compare is not None:
         p.setPen(QColor(90, 100, 115)); p.drawText(QPointF(R + 10, ly + 6), f"dashed: {state.compare.name}")
+    if old:
+        p.setPen(QColor(190, 60, 20)); p.drawText(QPointF(L + 8, B - 8), "Dose out of date: the plan was changed after the calculation (F5)")
     return L, R, dmax
 
 
@@ -246,6 +251,13 @@ class EvaluationPanel(QWidget):
         row = QHBoxLayout(); row.addWidget(QLabel("Compare with"))
         self.cmpbox = QComboBox(); self.cmpbox.currentIndexChanged.connect(self._set_compare); row.addWidget(self.cmpbox, 1)
         lay.addLayout(row)
+        rg = QHBoxLayout(); rg.addWidget(QLabel("Gamma"))
+        self.gcrit = QComboBox(); self.gcrit.addItems(["3 % / 3 mm", "3 % / 2 mm", "2 % / 2 mm", "1 % / 1 mm"])
+        self.gcrit.setToolTip("Dose criterion in per cent of the prescription (global) / distance to agreement.\n"
+                              "Points below 10 % of the prescription are left out.")
+        gb = QPushButton("Calculate"); gb.setToolTip("Gamma comparison of this plan with the plan chosen above; the views show the gamma map")
+        gb.clicked.connect(self.run_gamma); rg.addWidget(self.gcrit); rg.addWidget(gb); rg.addStretch(1); lay.addLayout(rg)
+        self.gres = QLabel(""); self.gres.setWordWrap(True); self.gres.hide(); lay.addWidget(self.gres)
         self.table = QTableWidget(0, len(self.COLS)); self.table.setHorizontalHeaderLabels(self.COLS)
         self.table.verticalHeader().hide(); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         lay.addWidget(self.table, 2)
@@ -275,7 +287,8 @@ class EvaluationPanel(QWidget):
         note = QLabel("Doses come from the educational pencil-beam model and generic beam data."); note.setWordWrap(True)
         note.setStyleSheet("color:#6b7785;font-size:11px"); lay.addWidget(note)
         self.goal_list = []          # (structure, metric, x, op, limit)
-        state.changed.connect(lambda w: self.refresh() if w in ("dose", "structures", "plans", "compare", "image") else None)
+        state.changed.connect(lambda w: self.refresh() if w in ("dose", "structures", "plans", "compare", "image")
+                              else self._summary() if w in ("plan", "rx") else None)
 
     # ------------------------------------------------------------------ comparison
     def _fill_compare(self):
@@ -292,6 +305,36 @@ class EvaluationPanel(QWidget):
         name = self.cmpbox.currentText()
         st.compare = next((p for p in st.plans if p.name == name and p is not st.plan), None)
         st.changed.emit("compare")
+
+    def run_gamma(self):
+        """Gamma of the current plan (evaluated) against the compared plan (reference)."""
+        from ..core.gamma import gamma_plans
+        st = self.state
+        cmp = _cmp(st)
+        if cmp is None or st.plan.dose is None:
+            QMessageBox.information(self, "Gamma", "Choose a plan with a calculated or imported dose in Compare with."); return None
+        pc, mm = (float(q.split()[0]) for q in self.gcrit.currentText().split("/"))
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            values, res = gamma_plans(st.plan, cmp, st.engine.grid, pc, mm)
+        finally:
+            QApplication.restoreOverrideCursor()
+        st.gamma = (st.gamma_key(), values, res)
+        self._gamma_text()
+        w = self.window()
+        if hasattr(w, "set_dose_mode"):
+            w.set_dose_mode("gamma")
+        st.message.emit(f"Gamma {self.gcrit.currentText()}: {res['pass']:.1f} % of {res['points']} points pass ({st.plan.name} against {cmp.name})")
+        return res
+
+    def _gamma_text(self):
+        st = self.state
+        ok = st.gamma_values() is not None
+        self.gres.setVisible(ok)
+        if ok:
+            r = st.gamma[2]
+            self.gres.setText(f"<b>{r['pass']:.1f} %</b> of {r['points']} points pass {r['percent']:g} % / {r['dta']:g} mm "
+                              f"(mean gamma {r['mean']:.2f}, points above {r['threshold']:g} % of the prescription)")
 
     # ------------------------------------------------------------------ statistics
     def rows(self, plan=None):
@@ -336,13 +379,7 @@ class EvaluationPanel(QWidget):
                     it.setForeground(QColor(110, 80, 200))
                 self.table.setItem(r, c, it)
         p = st.plan
-        if p is None or p.dose is None:
-            self.summary.setText("No dose yet.")
-        else:
-            tot = sum(b.mu for b in p.beams)
-            kind = {"sum": " (plan sum)", "imported": " (imported RT Dose)"}.get(p.kind, "")
-            self.summary.setText(f"<b>{p.name}</b>{kind} · {p.rx.dose:g} Gy in {p.rx.fractions} fractions to {p.rx.target}"
-                                 + (f" (normalised to {p.rx.method}) · {tot:.0f} MU per fraction" if p.beams else ""))
+        self._summary(); self._gamma_text()
         # goals
         self.goals.setRowCount(len(self.goal_list))
         for r, g in enumerate(self.goal_list):
@@ -362,6 +399,17 @@ class EvaluationPanel(QWidget):
             b = dose_at(cmp, st.engine, xyz) if cmp is not None else float("nan")
             for c, t in enumerate([n, ", ".join(f"{v / 10:.1f}" for v in xyz), f"{a:.2f}", "–" if np.isnan(b) else f"{b:.2f}"]):
                 self.points.setItem(r, c, QTableWidgetItem(t))
+
+    def _summary(self):
+        p = self.state.plan
+        if p is None or p.dose is None:
+            self.summary.setText("No dose yet."); return
+        tot = sum(b.mu for b in p.beams)
+        kind = {"sum": " (plan sum)", "imported": " (imported RT Dose)"}.get(p.kind, "")
+        self.summary.setText(f"<b>{p.name}</b>{kind} · {p.rx.dose:g} Gy in {p.rx.fractions} fractions to {p.rx.target}"
+                             + (f" (normalised to {p.rx.method}) · {tot:.0f} MU per fraction" if p.beams else "")
+                             + ("<br><span style='color:#be3c14'><b>Dose out of date:</b> the plan was changed after the "
+                                "calculation. Press F5.</span>" if self.state.dose_outdated() else ""))
 
     # ------------------------------------------------------------------ actions
     def add_goal(self):
@@ -440,8 +488,9 @@ def write_report(path, st, panel, window=None):
     def text(t, size=10, bold=False, col=QColor(20, 24, 32), dy=None):
         f.setPointSizeF(size); f.setBold(bold); pa.setFont(f); pa.setPen(col)
         h = pa.fontMetrics().height()
-        pa.drawText(QRectF(0, y[0], W, h * 1.3), Qt.AlignLeft | Qt.TextWordWrap, t)
-        y[0] += (dy if dy is not None else h * 1.35)
+        box = pa.boundingRect(QRectF(0, y[0], W, H), Qt.AlignLeft | Qt.TextWordWrap, t)      # long texts need more lines
+        pa.drawText(box, Qt.AlignLeft | Qt.TextWordWrap, t)
+        y[0] += (dy if dy is not None else box.height() + h * 0.35)
 
     def footer():
         f.setPointSizeF(7.5); f.setBold(False); pa.setFont(f); pa.setPen(QColor(160, 80, 0))
@@ -473,6 +522,8 @@ def write_report(path, st, panel, window=None):
          "they must not be used for any clinical purpose.", 9, col=QColor(160, 80, 0))
     text(f"Prescription: {p.rx.dose:g} Gy in {p.rx.fractions} fractions ({p.rx.per_fraction:.2f} Gy/fx) to {p.rx.target}, "
          f"normalised to {p.rx.method} at {p.rx.percent:g} %.", 10)
+    if st.dose_outdated():
+        text("The plan was changed after this dose was calculated: the values below are out of date.", 10, True, QColor(190, 60, 20))
     if p.beams:
         text("Beams", 11, True)
         rows = [[b.name, b.energy, b.kind, f"{b.gantry:.1f}" + (f"→{b.arc_stop:.1f}" if b.kind == "ARC" else ""), f"{b.collimator:.1f}",
@@ -497,7 +548,9 @@ def write_report(path, st, panel, window=None):
     text("Dose-volume histogram", 11, True)
     dv = DVHWidget(st); dv.recompute()
     rect = QRectF(0, y[0], W, H * 0.3)
-    pa.fillRect(rect, QColor(250, 251, 252)); draw_dvh(pa, rect, st, dv.curves, dv.cmp_curves); y[0] += H * 0.31
+    # drawn at screen size and enlarged, so that the legend lines do not overlap at the resolution of the PDF
+    pa.drawImage(rect, render_image(lambda q, r: draw_dvh(q, r, st, dv.curves, dv.cmp_curves), 760, int(760 * rect.height() / W), 3))
+    y[0] += H * 0.31
     if window is not None:
         footer(); w.newPage(); y[0] = 0
         text("Views", 11, True)

@@ -419,15 +419,32 @@ class PrescriptionPanel(QWidget):
         self.info = QLabel(""); self.info.setWordWrap(True); f2.addRow(self.info)
         lay.addWidget(g2)
         lay.addStretch(1)
-        state.changed.connect(lambda w: self.refresh() if w in ("image", "structures") else None)
+        self._filling = False
+        for w in (self.dose, self.fx, self.pct):
+            w.valueChanged.connect(self._rx_edited)
+        self.target.activated.connect(self._rx_edited); self.method.currentTextChanged.connect(self._rx_edited)
+        state.changed.connect(lambda w: self.refresh() if w in ("image", "structures", "plan", "plans") else None)
+
+    def _rx_edited(self, *_):
+        """What is typed here belongs to the current plan at once (the optimiser and the other tabs use it)."""
+        if self._filling or self.state.ss is None:
+            return
+        self.store(); self.state.changed.emit("rx")
 
     def refresh(self):
         st = self.state
         if st.ss is None:
             return
         p = ensure_plan(st)
-        self.target.blockSignals(True); self.target.clear(); self.target.addItems(st.ss.names()); self.target.setCurrentText(p.rx.target); self.target.blockSignals(False)
+        self._filling = True
+        names = st.ss.names()
+        if [self.target.itemText(i) for i in range(self.target.count())] != names:
+            self.target.clear(); self.target.addItems(names)
+        self.target.setCurrentText(p.rx.target)
+        if self.target.currentText() != p.rx.target:
+            self.target.setCurrentIndex(-1)              # the target was deleted or renamed: choose one
         self.dose.setValue(p.rx.dose); self.fx.setValue(p.rx.fractions); self.method.setCurrentText(p.rx.method); self.pct.setValue(p.rx.percent)
+        self._filling = False
         e = st.image.extent(); big = max(b - a for a, b in e)
         if big > 800 and self.grid.value() < 8:
             self.grid.setValue(8.0)
@@ -437,7 +454,8 @@ class PrescriptionPanel(QWidget):
     def store(self):
         p = ensure_plan(self.state)
         p.rx.dose, p.rx.fractions = self.dose.value(), self.fx.value()
-        p.rx.target, p.rx.method, p.rx.percent = self.target.currentText(), self.method.currentText(), self.pct.value()
+        p.rx.target = self.target.currentText() or p.rx.target
+        p.rx.method, p.rx.percent = self.method.currentText(), self.pct.value()
 
     def calculate(self):
         st = self.state
@@ -447,9 +465,7 @@ class PrescriptionPanel(QWidget):
         p = ensure_plan(st)
         if not p.beams:
             QMessageBox.information(self, "Dose", "Add at least one beam in the Beams tab."); return
-        if st.engine is None or abs(st.engine.grid.spacing - self.grid.value()) > 1e-6 or st.engine_version != (st.ss.version, st.density_version):
-            st.engine = DoseEngine(st.ss, st.models, self.grid.value()); st.engine_version = (st.ss.version, st.density_version)
-            p.beam_dose.clear()
+        st.dose_engine(self.grid.value())
         todo = [b.name for b in p.beams if b.name not in p.beam_dose]
         dlg = QProgressDialog("Calculating dose…", None, 0, max(1, len(todo)), self); dlg.setWindowModality(Qt.WindowModal); dlg.show()
         QApplication.setOverrideCursor(Qt.WaitCursor)

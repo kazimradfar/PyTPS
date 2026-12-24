@@ -4,7 +4,8 @@ For each control point:
 1. fluence at the isocentre plane from jaws, MLC (with leaf transmission) and wedge;
 2. the fluence is convolved with a narrow Gaussian (penumbra) and a broad exponential scatter kernel;
 3. the radiological depth along each divergent ray is traced through the electron-density volume;
-4. dose = k * MU * Sc * ISF * [ P(d) * F_primary + S(d) * F_scatter ].
+4. dose = k * MU * Sc' * ISF * [ P(d) * F_primary + S(d) * F_scatter ],
+   with Sc' = head scatter, corrected so that open square fields give the output factors of the beam data.
 P(d) and S(d) are the depth functions of the beam model fitted to the beam data (see beamdata.py).
 Heterogeneities change the depth only (no lateral scatter scaling): good enough to teach, not for clinical use.
 """
@@ -14,6 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy import ndimage
+from scipy.optimize import brentq
 from scipy.signal import fftconvolve
 
 from .beamdata import BeamModel
@@ -65,29 +67,45 @@ def equivalent_square(cp: ControlPoint):
     return 2 * X * Y / max(X + Y, 1e-6)
 
 
+def _overlap(lo, hi, a, b):
+    """Length of the overlap of the cells [lo, hi] with the interval [a, b] (0 where they do not meet)."""
+    return np.maximum(np.minimum(hi, b) - np.maximum(lo, a), 0.0)
+
+
 def fluence_map(cp: ControlPoint, beam: Beam, model: BeamModel, h=2.5, pad=40.0):
-    """Relative fluence at the isocentre plane. Returns (F, u axis, v axis)."""
+    """Relative fluence at the isocentre plane. Returns (F, u axis, v axis).
+
+    Each cell holds the mean fluence over its area, so jaws and leaves act at their exact position and not only in
+    steps of the cell size."""
     u = np.arange(cp.x1 - pad, cp.x2 + pad + h / 2, h)
     v = np.arange(cp.y1 - pad, cp.y2 + pad + h / 2, h)
-    U, V = np.meshgrid(u, v, indexing="ij")
-    jaw = ((U >= cp.x1) & (U <= cp.x2) & (V >= cp.y1) & (V <= cp.y2)).astype(np.float32)
-    F = jaw + model.jaw_t * (1 - jaw)
+    ul, uh, vl, vh = u - h / 2, u + h / 2, v - h / 2, v + h / 2
+    cu = _overlap(ul, uh, cp.x1, cp.x2) / h                      # part of each column inside the X jaws
     if cp.left is not None and cp.right is not None:
-        leaf = np.clip(np.searchsorted(LEAF_EDGES, V, side="right") - 1, 0, len(LEAF_EDGES) - 2)
-        inbank = (V >= LEAF_EDGES[0]) & (V < LEAF_EDGES[-1])
-        L, R = np.asarray(cp.left)[leaf], np.asarray(cp.right)[leaf]
-        mopen = ((U >= L) & (U <= R)) | ~inbank
-        F = F * np.where(mopen, 1.0, model.leaf_t)
+        # leaf pairs, plus one open "pair" above and one below the bank (covered by the jaws only)
+        e0 = np.r_[-np.inf, LEAF_EDGES[:-1], LEAF_EDGES[-1]]; e1 = np.r_[LEAF_EDGES[0], LEAF_EDGES[1:], np.inf]
+        L = np.r_[-np.inf, np.asarray(cp.left, float), -np.inf]; R = np.r_[np.inf, np.asarray(cp.right, float), np.inf]
+        lo, hi = ul[:, None], uh[:, None]
+        gap = _overlap(lo, hi, L, R) / h                         # open between the leaves
+        field_ = _overlap(lo, hi, np.maximum(L, cp.x1), np.minimum(R, cp.x2)) / h     # ... and inside the X jaws
+        leaves = model.leaf_t + (1 - model.leaf_t) * gap
+        inside = field_ + model.leaf_t * (cu[:, None] - field_) + model.jaw_t * (1 - cu[:, None]) * leaves
+        w_all = _overlap(vl[:, None], vh[:, None], e0, e1) / h
+        w_in = _overlap(vl[:, None], vh[:, None], np.maximum(e0, cp.y1), np.minimum(e1, cp.y2)) / h
+        F = inside @ w_in.T + model.jaw_t * leaves @ (w_all - w_in).T
+    else:
+        F = model.jaw_t + (1 - model.jaw_t) * np.outer(cu, _overlap(vl, vh, cp.y1, cp.y2) / h)
     w = beam.wedge
     if w.angle:
+        U, V = u[:, None], v[None, :]
         s = {"+X": U, "-X": -U, "+Y": V, "-Y": -V}[w.direction]
-        k = 1.9 * model.mu_p * np.tan(np.radians(w.angle))
-        F = F * model.wedge_factors.get(int(w.angle), w.factor) * np.exp(-k * s)
+        F = F * model.wedge_factor(w.angle, w.factor) * np.exp(-wedge_slope(model, w.angle) * s)
     return F.astype(np.float32), u, v
 
 
 def _scatter_kernel(h, lam):
-    r = np.arange(-5 * lam, 5 * lam + h / 2, h)
+    n = int(np.ceil(5 * lam / h))
+    r = h * np.arange(-n, n + 1)                                 # symmetric about 0, so the scatter is not shifted
     X, Y = np.meshgrid(r, r, indexing="ij")
     k = np.exp(-np.hypot(X, Y) / lam)
     return (k / k.sum()).astype(np.float32)
@@ -97,6 +115,30 @@ def convolved(F, h, model: BeamModel):
     Fp = ndimage.gaussian_filter(F, model.sigma / h, mode="constant", cval=model.jaw_t)
     Fs = fftconvolve(F, _scatter_kernel(h, model.lam), mode="same")
     return Fp, Fs
+
+
+def wedge_slope(model: BeamModel, angle):
+    """Slope k (1/mm) of the wedge fluence exp(-k s), so that the isodose at 10 cm depth is tilted by the wedge angle.
+
+    Definition: 10 x 10 cm field, isocentre at 10 cm depth in water, dose at a quarter of the field width on both
+    sides of the axis, compared with the fall-off with depth."""
+    key = (round(float(angle), 3), model.key())
+    cache = model.__dict__.setdefault("_wedge", {})
+    if key not in cache:
+        h = 2.5
+        F, u, v = fluence_map(ControlPoint(0, 0, 0, -50, 50, -50, 50), Beam("wedge", np.zeros(3)), model, h=h)
+        ci, cj, q = len(u) // 2, len(v) // 2, int(round(25 / h))
+
+        def tilt(k):
+            Fp, Fs = convolved((F * np.exp(-k * u[:, None])).astype(np.float32), h, model)
+
+            def dose(i, d):
+                return float((model.P(d) * Fp[i, cj] + model.S(d) * Fs[i, cj]) * (SAD / (SAD - 100 + d)) ** 2)
+            across = (dose(ci + q, 100) - dose(ci - q, 100)) / (2 * q * h)
+            along = (dose(ci, 105) - dose(ci, 95)) / 10
+            return np.degrees(np.arctan2(-across, -along)) - angle
+        cache[key] = float(brentq(tilt, 0.0, 0.08, xtol=1e-7))
+    return cache[key]
 
 
 class DoseEngine:
@@ -109,12 +151,19 @@ class DoseEngine:
     def refresh_density(self):
         self.density = self.ss.density()
         img = self.ss.image
-        self._lo = np.array([e[0] for e in img.extent()]); self._hi = np.array([e[1] for e in img.extent()])
+        # box around everything that is not air: rays are traced only through this box
+        hit = [np.where((self.density > 0).any(axis=ax))[0] for ax in ((1, 2), (0, 2), (0, 1))]
+        if all(len(q) for q in hit):
+            org, sp = np.asarray(img.origin, float), np.asarray(img.spacing, float)
+            self._lo = org + sp * np.array([q[0] - 1 for q in hit[::-1]])
+            self._hi = org + sp * np.array([q[-1] + 1 for q in hit[::-1]])
+        else:
+            self._lo = np.array([e[0] for e in img.extent()]); self._hi = np.array([e[1] for e in img.extent()])
 
     # ------------------------------------------------------------------ calibration
     def k_cal(self, model: BeamModel):
         """cGy per MU per unit fluence, so that 10 x 10 cm at SSD 100 gives the calibration dose at dmax."""
-        if getattr(model, "_k", None) is not None and model._kkey == (model.lam, model.sigma, model.s_max, model.calibration):
+        if getattr(model, "_k", None) is not None and model._kkey == model.key():
             return model._k
         cp = ControlPoint(0, 0, 0, -50, 50, -50, 50)
         F, u, v = fluence_map(cp, Beam("cal", np.zeros(3)), model)
@@ -122,7 +171,7 @@ class DoseEngine:
         c = (len(u) // 2, len(v) // 2)
         d = model.dmax
         val = (model.P(d) * Fp[c] + model.S(d) * Fs[c]) * (SAD / (SAD + d)) ** 2
-        model._k = float(model.calibration / val); model._kkey = (model.lam, model.sigma, model.s_max, model.calibration)
+        model._k = float(model.calibration / val); model._kkey = model.key()
         return model._k
 
     # ------------------------------------------------------------------ ray tracing
@@ -162,13 +211,14 @@ class DoseEngine:
         out = np.zeros(len(pts), np.float32)
         if not sel.any():
             return out
-        cum, us, vs, As = self.depth_table(fr, (fu[0], fu[-1]), (fv[0], fv[-1]))
         uu, vv, aa = u[sel], v[sel], a[sel]
+        # rays only where there are points (one point, e.g. the isocentre, needs a few rays instead of the whole field)
+        cum, us, vs, As = self.depth_table(fr, (uu.min() - 4, uu.max() + 4), (vv.min() - 4, vv.max() + 4))
         d = ndimage.map_coordinates(cum, [(uu - us[0]) / (us[1] - us[0]), (vv - vs[0]) / (vs[1] - vs[0]), (aa - As[0]) / (As[1] - As[0])], order=1, mode="nearest")
         ci = [(uu - fu[0]) / h, (vv - fv[0]) / h]
         fp = ndimage.map_coordinates(Fp, ci, order=1, mode="nearest"); fs = ndimage.map_coordinates(Fs, ci, order=1, mode="nearest")
         isf = (SAD / aa) ** 2
-        out[sel] = self.k_cal(model) * model.sc(equivalent_square(cp)) * isf * (model.P(d) * fp + model.S(d) * fs)
+        out[sel] = self.k_cal(model) * model.output_scale(equivalent_square(cp)) * isf * (model.P(d) * fp + model.S(d) * fs)
         return out
 
     def beam_dose_per_mu(self, beam: Beam, pts=None, progress=None):

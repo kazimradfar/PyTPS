@@ -25,7 +25,7 @@ training. That experience was the idea behind PyTPS: a planning system that runs
 who have never sat at a real TPS workstation can learn how one looks and works, and practise the planning steps
 before they meet the clinical system. — Kazim Radfar
 
-## Features (version 0.2.4)
+## Features (version 0.3.0)
 
 - **Patient**: import DICOM CT, RT Structure Set (read locally; names and IDs are replaced by an anonymous
   code), practice phantoms (water, thorax, pelvis, head and neck, breast, whole body for TBI),
@@ -54,7 +54,8 @@ before they meet the clinical system. — Kazim Radfar
   (intensity levels for step-and-shoot, apertures per arc sector for VMAT) with segment-weight optimisation,
   MU and delivery-time estimate, cost history. Beams that are not optimised count as a bias dose.
 - **Plans**: several plans per patient (new, copy, rename, delete), plan sum, comparison (dashed DVH and
-  statistics side by side), dose-difference display.
+  statistics side by side), dose-difference display, gamma comparison (e.g. 3 % / 3 mm) with a gamma map.
+- **Cases**: the whole case (CT, structures, plans, doses, goals) is saved in one `.pytps` file and opened again later.
 - **Evaluation**: DVH (read V at any dose, e.g. V20, for every structure; volume in % or cc), dose statistics per structure (min, mean, max, D98, D95, D50, D2, V95%), clinical goals with
   pass/fail, point doses, beam MU and SSD, dose profile along a line, PDF plan report.
 - **Constraints** (menu bar): organ-at-risk dose constraints (QUANTEC and common practice), added as clinical goals
@@ -145,6 +146,7 @@ command `pytps`). The Windows program contains Python and all packages, so nothi
 | Move one field | drag its isocentre cross (Ctrl: all fields with that isocentre) |
 | Rotate | drag the handles: ● gantry (transverse), ◆ collimator (view facing the beam), ▲ couch (coronal); Shift: 5° steps; or the Gantry dial and Collimator / Couch boxes in the Beams tab |
 | Undo / redo | Ctrl + Z / Ctrl + Y |
+| Save / open case | Ctrl + S / Ctrl + Shift + O |
 | Calculate dose | F5 |
 | Optimise (Stage 1 + 2) | F6 |
 
