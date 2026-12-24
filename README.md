@@ -17,6 +17,22 @@ Developed by **Kazim Radfar**, PhD student in Medical Physics.
 > weights, wedges, margins, optimisation). Its dose values are approximate: the dose model is a simple pencil beam
 > with generic beam data, least accurate in and near the lungs (user manual, section 16.2).
 
+![Four-field plan on the thorax phantom](docs/images/main_window.png)
+
+## New in version 0.3.0
+
+- **More accurate geometry and MU**: fields have exactly the jaw and MLC size, wedges tilt the isodoses by their nominal
+  angle, output follows the beam data, and conformal arcs follow the target at every gantry angle. **Doses and MU differ
+  from earlier versions** (mostly a few per cent, more for wedged fields), so recalculate plans that you compare or report.
+- **Save and open a whole case** in one file.
+- **Gamma comparison** of two plans or of an imported dose, with a gamma map.
+- **"Dose out of date"** note when a plan was changed after the calculation.
+- Many corrections in plan handling and DICOM import and export.
+
+The full list is in [ROADMAP.md](ROADMAP.md).
+
+![Gamma comparison of a plan with the same plan shifted by 5 mm](docs/images/gamma.png)
+
 ## Why PyTPS
 
 During my one-year fellowship, we students had only limited access to the clinical treatment planning

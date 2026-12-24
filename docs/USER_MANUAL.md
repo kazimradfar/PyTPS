@@ -528,6 +528,8 @@ each isocentre, so cold or hot junctions between fields are easy to see. Right-c
 - **Point doses**: add a point at the crosshair; the table shows its coordinates and dose.
 - **Export**: statistics CSV, DVH image, DVH data; **PDF report**.
 
+![Gamma map: the same plan shifted by 5 mm, compared with the original plan](images/gamma.png)
+
 Useful goals (examples from common practice; check your institution's protocol): PTV V95 % ≥ 95 %, PTV D2 ≤ 107 %,
 mean lung dose ≤ 20 Gy, cord maximum ≤ 45–50 Gy, rectum V70 ≤ 20 %.
 

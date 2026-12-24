@@ -52,7 +52,7 @@ class DoseOverlay:
                 return
             p.fillRect(QRectF(x0 - 6, y0 - 4, W + 6, 4 * row + 8), QColor(0, 0, 0, 150))
             p.setPen(QColor(232, 238, 245)); p.drawText(QPointF(x0, y0 + row - 3), "Gamma")
-            for i, (col, lab) in enumerate(((GAMMA_OK, "≤ 1"), ((255, 170, 60), "1 – 1.25"), ((255, 30, 30), "≥ 1.5"))):
+            for i, (col, lab) in enumerate(((GAMMA_OK, "≤ 1"), ((255, 170, 60), "> 1"), ((255, 30, 30), "≥ 1.5"))):
                 yy = y0 + row * (i + 1) + 3
                 p.fillRect(QRectF(x0, yy, 12, row - 2), QColor(*col)); p.setPen(QColor(232, 238, 245)); p.drawText(QPointF(x0 + 18, yy + row - 4), lab)
             return
